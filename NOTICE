@@ -1,0 +1,59 @@
+DNSGuard
+Copyright (C) 2026 symi-daguo and DNSGuard contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+---------------------------------------------------------------------------
+THIRD-PARTY COMPONENTS
+
+DNSGuard is licensed under GPL-3.0-or-later. The following third-party
+components are combined into this work. Their licenses are compatible with
+GPLv3 (Apache-2.0 is compatible with GPLv3 per the FSF); their original
+notices are preserved below as required:
+
+  AdguardTeam/dnsproxy (Apache License 2.0)
+    https://github.com/AdguardTeam/dnsproxy
+    Used as the DNS resolution engine (proxy, cache, DoH/DoT/DoQ/DNSCrypt).
+
+  AdguardTeam/golibs, AdguardTeam/dnscrypt, ameshkov/dnsstamps
+    Transitive dependencies of dnsproxy. See their repositories for licenses.
+
+  miekg/dns (BSD 3-Clause License)
+    https://github.com/miekg/dns
+
+  quic-go/quic-go, quic-go/qpack (MIT License)
+    https://github.com/quic-go/quic-go
+
+  bluele/gcache, robfig/cron, gopkg.in/yaml.v3 (MIT License)
+  davecgh/go-spew (ISC License)
+  golang.org/x/* (BSD-style Go Authors license)
+  gonum.org/v1/gonum (BSD-style license)
+
+  topjohnwu/libsu (Apache License 2.0)
+    https://github.com/topjohnwu/libsu
+    Used for the root shell that installs nftables redirects.
+
+  AndroidX / Jetpack Compose (Apache License 2.0)
+    https://developer.android.com/jetpack
+
+DNSGuard is an independent project. It is not affiliated with, endorsed by, or
+sponsored by AdGuard Software Limited. "AdGuard" is a trademark of its owner;
+it is referenced here only to identify the upstream open-source components.
+
+Note on Apache-2.0 components (dnsproxy, libsu, AndroidX): Apache License 2.0
+is compatible with GPLv3. When distributed as part of this GPLv3 work, the
+combined work is governed by GPLv3; the Apache-2.0 notices and patent grant
+are retained here for attribution and are not replaced.
+
+A full, machine-generated dependency list can be reproduced with:
+    cd engine-go && go list -m all
