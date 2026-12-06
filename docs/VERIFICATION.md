@@ -1,3 +1,20 @@
+# 验证记录（v1.0.0，2026-12-06）
+
+## 1.0.0 公开发行版完整验收（小米真机 / Android 17）
+
+| 检测项 | 结果 |
+|---|---|
+| 版本一致性 | APK versionName 1.0.0 / versionCode 100；`/health` 返回 1.0.0 |
+| Go 引擎单测 | core / filter / routing / stats / suffix 全绿 |
+| Android 单测 | testDebugUnitTest 通过 |
+| 引擎运行 | VPN 模式 tun0 建立，监听 127.0.0.1:5353，64 条规则加载，持续运行无中断 |
+| 实际拦截 | 启动优酷触发 10 次拦截 / 8 个广告域名：valipl.cp31.ott.cibntv.net、adx-core.youku.com、yk-ssp.ad.youku.com、umeng 系、nbsdk-baichuan.alicdn.com |
+| Agent API | 9 个 GET 端点全部 200（health/status/logs/rules/diagnose/settings/config/lists/backup）；无 Token 返回 401 |
+| 内存 | 空闲 PSS 71.8MB / RSS 195MB（跑优酷时 87.8MB / 208MB），无泄漏增长 |
+| 日志缓冲 | main/system ring 均 2MiB，正常滚动 |
+| 崩溃 / ANR | 0 次 FATAL EXCEPTION / 0 次 ANR |
+| 数据持久化 | 覆盖安装（不卸载）后 64 条规则与全部设置保留 |
+
 # 验证记录（v0.0.14，2026-12-06）
 
 ## Agent 全功能 API / R8 序列化修复 / 备份闭环（v0.0.14，2026-12-06）
