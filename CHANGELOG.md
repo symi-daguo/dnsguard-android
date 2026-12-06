@@ -1,0 +1,240 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-06
+
+First public release.
+
+### License
+- Relicensed from Apache-2.0 to **GPL-3.0-or-later** so that any fork or
+  derivative (including modified redistribution) stays open source.
+- NOTICE updated: GPLv3 compatibility note for Apache-2.0 components, original
+  third-party attributions and patent grant retained.
+
+### Included since 0.0.14
+- Go engine (dnsproxy-based) with suffix-tree filtering and CN/GFW split routing.
+- Agent API (16 endpoints): settings/config/lists/rules-append/backup/restore.
+- VPN mode (no root) and ROOT mode (LAN-wide via nftables).
+- Overlay-install data persistence verified; /backup + /restore for upgrades.
+
+### Notes
+- Built-in rules: ad/tracking/ad-SDK domains (~64). Video pre-roll ads are a DNS
+  limitation and are not removable (see docs/DESIGN.md).
+
+## [0.0.14] - 2026-12-06
+
+### Added — Agent full-control API
+- `GET/POST /settings` — mode / port / autostart / LAN serve.
+- `GET/POST /config` — all 17 EngineConfig fields; changes restart engine if running.
+- `GET/POST /lists` — CN/GFW routing lists, applied to engine on write.
+- `POST /rules/append` — append ad domains without replacing existing rules (Agent log->rule loop).
+- `GET /backup` · `POST /restore` — full DataStore export/import for upgrade safety.
+
+### Fixed
+- R8 strips kotlinx.serialization generated serializers in release: /config returned `{}`.
+  Replaced with manual buildJsonObject/parseConfig (17 fields), release-safe.
+
+### Verified
+- All new endpoints returned 200 with correct data on Xiaomi.
+- Overlay install (no uninstall) preserved settings, injected rule and routing lists;
+  /restore then recovered the full backup.
+- Zero FATAL/ANR.
+
+## [0.0.13] - 2026-12-06
+
+### Added
+- 16 community-verified Youku ad-SDK / ad-segment domains into DEFAULT_RULES (33 -> 63 built-in).
+- DESIGN.md: exhaustive 4-path research on removing video pre-roll ads with GitHub/official sources.
+
+### Researched (honest conclusion)
+- Video pre-roll ads CANNOT be removed by DNS alone: ads now share playback CDN domains with
+  content (player-gw-tsl.youku.com / xpgw-tel-xcdn.youku.com). Old CDN-subdomain rules are obsolete.
+- MITM/JSON rewriting needs a system CA: Android 7+ does not trust user CAs for high-targetSdk apps,
+  and video apps use certificate pinning. Without root, no pure-software method removes in-app pre-roll.
+- Xposed Hook needs root; accessibility skip buttons do not exist on current Youku pre-roll.
+- Agent Skill updated so agents never overpromise pre-roll removal.
+
+### Verified
+- 0.0.13 installed on Xiaomi, 64 rules loaded, PSS 80MB, log ring within 2MiB, zero crashes.
+
+## [0.0.12] - 2026-12-06
+
+### Changed
+- Installed official latest stable Go 1.27.4 (SHA256 verified); all engine Go tests pass
+  with GOPROXY=https://goproxy.cn,direct.
+- Documented the OpenWrt + ChinaDNS-NG + dual AdGuard Home topology mapping to APK
+  (routing / 53 interception / dual upstream caches / client stats) in DESIGN.md.
+- Skill: added copy-paste agent loop (logs -> new ad domain -> append rule -> persist -> verify)
+  and an honest note that video pre-roll ads cannot be removed at the DNS layer.
+- DEFAULT_RULES 33 -> 47 with 14 ad/SSP domains discovered from a non-member Youku session.
+
+### Verified
+- Overlay install (no uninstall) keeps DataStore rules: marker rule survived reinstall and
+  reloaded at engine start (34 rules).
+- Non-member Youku playback: ad SDK domains now blocked (cad.youku.com, sdk.beizi.biz,
+  mobads.baidu.com, pangolin-sdk-toutiao.com), but the pre-roll VIDEO still plays because
+  it shares the playback CDN with the content. Reported honestly, not claimed as fixed.
+- PSS 80MB, log ring within 2MiB, zero FATAL/ANR.
+
+## [0.0.11] - 2026-12-06
+
+### Changed
+- Public identity: launcher label 去广告, icon shows three Chinese glyphs 去广告;
+  English identifier stays DNSGuard. In-app brand unchanged (全真派专属).
+- Rules page: added whitelist input that appends `@@||domain^` (engine already supported it).
+- Skill: added safe-browsing subscription URLs and whitelist guidance; documented
+  DNS-layer capability boundary vs Safari content blockers.
+
+### Fixed
+- Agent API /health version was hardcoded and drifted; now reads PackageManager versionName.
+- Agent API crashed on UTF-8 multi-byte POST bodies: Content-Length is bytes but
+  BufferedReader.read() counted chars; rewrote parsing as byte-accurate single stream.
+  Per-connection errors are now isolated so one bad request cannot kill the service.
+
+### Verified
+- 746-byte POST now returns 200 in 25ms (was 15s timeout); 20/20 requests stable, zero crashes.
+- Youku playback: 60 queries / 19 blocked ad SDK domains, no pre-roll ad, VPN active.
+- PSS 80MB, log ring 512KiB/2MiB, zero FATAL/ANR.
+
+## [0.0.10] - 2026-12-05
+
+### Changed
+- Brand header: replaced 大锅 with 全真派专属; removed the duplicate in-app logo image
+  (APK icon already carries the DAGUO logo).
+- Tab / metric / action cards vertically centered (fixed min-heights + Arrangement.Center).
+- Agent skill: added a full LAN sharing deployment + troubleshooting section so an agent
+  can guide users through ROOT mode, serve-LAN, DNS pointing, bypass disabling and checks.
+- Agent API /health now reports version 0.0.10.
+
+### Verified
+- Youku/Bilibili playback normal, no pre-roll ads; API health/status consistent;
+  PSS 76MB, log ring 512KiB/2MiB, zero FATAL/ANR.
+
+## [0.0.9] - 2026-12-05
+
+### Changed
+- Logo rebuilt: full-bleed square, no circle/ring, DAGUO and 大锅 equal visual size,
+  centered as one group. Brand image uses a plain PNG drawable.
+- Background halos switched to ovals; single-line text fields now vertically centered
+  with fixed 56dp height (fixed the HTTPS field sitting too high).
+
+### Fixed
+- Crash on launch: `painterResource` cannot load an adaptive-icon XML; switched the
+  in-app brand image to `drawable/logo_brand.png`.
+- LAN sharing: engine now binds `0.0.0.0:port` when ROOT + serve-LAN is enabled;
+  previously always `127.0.0.1`, so redirected LAN queries could not reach it.
+  AI API stays localhost-only.
+
+### Verified
+- Youku playback normal with 56 blocked, no pre-roll ad; API status consistent;
+  PSS 74MB, log ring 1MiB/2MiB, zero FATAL/ANR.
+
+## [0.0.8] - 2026-12-05
+
+### Added
+- Local-only AI Agent HTTP API (`127.0.0.1:18553`): health/status/logs/rules(GET+POST)/diagnose.
+- Rotatable 24-byte random token stored in app-private prefs; live-checked per request,
+  old token invalidated immediately. Settings UI shows/copies/rotates the token.
+- `docs/AGENT-SKILL.md`: copy-paste skill for any AI agent with troubleshooting flow and safety rules.
+
+### Fixed
+- Logo: removed shield check and divider; enlarged Chinese 大锅, shrank DAGUO, centered both.
+- Background halos switched from circles to ellipses to match the elliptical logo.
+
+## [0.0.7] - 2026-12-05
+
+### Fixed
+- Branding corrected everywhere: 大锅 (not 大锅拼), DAGUO pinyin logo as hero with
+  small Chinese subtitle, letter sized smaller with generous padding.
+- Background rewritten as a single full-screen vertical gradient plus three
+  anchored radial halos; removed the previous two-tone seam/cut-off.
+
+### Added
+- 12 more ad/tracking domains from on-device packet capture (tanx.com, adn-plus,
+  voiceads, innoads, funsdata, snssdk, volces, etc.), 33 rules total.
+
+### Verified
+- Youku playback with ad endpoints (df.tanx.com, ef-dongfeng.tanx.com) blocked;
+  video CDN allowed; no pre-roll ad. Long-running stability sampled.
+
+## [0.0.6] - 2026-12-05
+
+### Added
+- Full UI redesign ("大锅拼" Liquid Glass): centered brand header with code-drawn
+  elliptical 3D logo, translucent glass cards with specular highlights, ambient
+  blurred backdrop, Material Icons (no emoji), Roboto + Noto Sans CJK system fonts.
+- Responsive layout: phone single column, tablet/TV side rail, LEANBACK_LAUNCHER
+  and TV banner; D-pad focus navigation with visible focus ring and initial focus.
+
+### Fixed
+- Tab clicks were no-op (empty `clickable { }`); now switch pages correctly.
+- Status/navigation bar insets: brand header no longer overlaps the cutout.
+
+### Verified on device
+- Bilibili / Youku / iQiyi playback all normal with DNSGuard active; ad endpoints
+  blocked where they use plain DNS; no crashes; dashboard fits one screen.
+
+## [0.0.4] - 2026-12-05
+
+### Changed
+- Expanded built-in starter rules from 6 to 21 entries, adding Chinese ad /
+  tracking SDK domains observed on-device (`shuzilm.cn`, `gdt.qq.com`,
+  `e.qq.com`, `cpro.baidu.com`, `getui.com`, `jpush.cn`, `umeng.com`, etc.).
+  Rules target ad endpoints only, not main content CDNs, to avoid false positives.
+
+### Verified on device
+- Bilibili video playback with VPN active: 38 queries / 5 blocked / 33 allowed;
+  `sdkreport.e.qq.com` and `xs.gdt.qq.com` (Tencent GDT ad endpoints) blocked;
+  video CDN (`bilivideo.com`) allowed; no pre-roll ad shown; playback normal.
+- Memory 158 MB PSS / 40 threads; logcat ring buffers within 2 MiB cap;
+  no DNSGuard crashes or ANRs.
+
+## [0.0.3] - 2026-12-05
+
+### Fixed
+- VPN mode on Android 17: the TUN address was also used as the DNS server,
+  so the kernel local table swallowed DNS packets before they reached the TUN fd.
+  DNS server is now a separate virtual address (`10.111.0.2`) with its own route.
+- VPN mode reply builder: `buildReply` read the UDP source port beyond the
+  copied IP header (20 bytes), causing `IndexOutOfBoundsException` on every
+  forwarded query. The header copy now includes the 8-byte UDP header.
+
+### Verified on device
+- Xiaomi device / Android 17 (SDK 37), arm64-v8a.
+- `www.baidu.com` and `www.qq.com` resolve through the engine; `doubleclick.net`
+  is blocked (NXDOMAIN). Dashboard counters and query log update correctly.
+
+## [0.0.1] - 2026-12-05
+
+Initial development release. **Not production hardened.**
+
+### Added
+- Go DNS engine built on `AdguardTeam/dnsproxy` v0.86.0 (Apache-2.0).
+  - Rule filtering: hosts format, `||domain^`, `@@` whitelists, `$important`.
+  - Domain suffix trie matching (domain + all subdomains, no look-alike matches).
+  - Domestic / overseas dual-upstream routing via `DNSContext.CustomUpstreamConfig`,
+    so each group keeps its own cache. No separate ChinaDNS process needed.
+  - Blocking returns NXDOMAIN by default (`zero` mode optional).
+  - In-memory counters, bounded recent-query ring buffer, per-client aggregates.
+- Android app (Kotlin + Jetpack Compose, Material 3).
+  - VPN mode (no root): DNS-only TUN, protects this device.
+  - ROOT mode: engine on a high port + nftables redirect of port 53,
+    can serve the whole LAN; app UID exempted to avoid upstream loops.
+  - Foreground service, boot receiver, 15s watchdog.
+  - Rule / list subscription download, live query log, client ranking.
+  - Coexistence advisor: detects proxy apps and emits ready-to-paste
+    FlClash / mihomo / proxy-module / OpenWrt configuration.
+- Desktop CLI (`engine-go/cmd/enginecli`) for development and verification.
+- Unit tests for suffix / filter / routing / stats, DNS integration tests for
+  the engine, and a Kotlin↔Go JSON contract test.
+- GitHub community health files and CI workflow.
+
+### Known limitations
+- Engine AAR is built for `arm64-v8a` only.
+- Query logs are kept in memory (ring buffer), not persisted across restarts.
+- No DoH/DoT **server** yet (upstream encryption is supported).
+- VPN mode intercepts plain DNS only; app-level DoH bypasses it.
+- ROOT mode requires the device's `nft` binary; iptables-only devices are unsupported.

@@ -1,0 +1,137 @@
+package io.github.dnsguard.service
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import io.github.dnsguard.DnsGuardApp
+import io.github.dnsguard.R
+import io.github.dnsguard.data.RunMode
+import io.github.dnsguard.data.SettingsRepository
+import io.github.dnsguard.engine.EngineController
+import io.github.dnsguard.root.RootGateway
+import io.github.dnsguard.vpn.DnsVpnService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps the engine alive. In ROOT mode it also owns the nft redirect rules;
+ * in VPN mode it delegates interception to DnsVpnService.
+ */
+class EngineService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val repo by lazy { SettingsRepository(applicationContext) }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            shutdown()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        promoteToForeground(getString(R.string.notif_starting))
+        scope.launch { boot() }
+        return START_STICKY
+    }
+
+    private suspend fun boot() {
+        val mode = repo.mode.first()
+        val port = repo.enginePort.first()
+        val serveLan = repo.lanServe.first()
+        val listen = if (mode == RunMode.ROOT && serveLan) "0.0.0.0:$port" else "127.0.0.1:$port"
+        val config = repo.config.first().copy(listen = listOf(listen))
+
+        EngineController.setRules(repo.rulesText.first())
+        EngineController.setRoutingLists(repo.cnList.first(), repo.gfwList.first())
+
+        EngineController.start(config).onFailure {
+            Log.e(TAG, "engine start failed", it)
+            promoteToForeground("启动失败：${it.message}")
+            return
+        }
+
+        when (mode) {
+            RunMode.ROOT -> {
+                RootGateway.applyRedirect(port, serveLan = serveLan, redirectLocal = true)
+                    .onFailure { Log.e(TAG, "redirect failed", it) }
+            }
+            RunMode.VPN -> DnsVpnService.start(applicationContext, port)
+        }
+
+        promoteToForeground(getString(R.string.notif_running) + " · " + EngineController.listenAddrs().joinToString())
+        watchdog(port, mode, serveLan)
+    }
+
+    private suspend fun watchdog(port: Int, mode: RunMode, serveLan: Boolean) {
+        while (scope.isActive) {
+            delay(15_000)
+            if (!EngineController.isRunning()) {
+                Log.w(TAG, "engine died, restarting")
+                val listen = if (mode == RunMode.ROOT && serveLan) "0.0.0.0:$port" else "127.0.0.1:$port"
+                EngineController.start(repo.config.first().copy(listen = listOf(listen)))
+                if (mode == RunMode.ROOT) {
+                    RootGateway.applyRedirect(port, serveLan = serveLan, redirectLocal = true)
+                }
+            }
+        }
+    }
+
+    private fun promoteToForeground(text: String) {
+        val notification = NotificationCompat.Builder(this, DnsGuardApp.CHANNEL_ID)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setOngoing(true)
+            .build()
+        val type = if (Build.VERSION.SDK_INT >= 34) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIF_ID, notification, type)
+    }
+
+    private fun shutdown() {
+        scope.cancel()
+        DnsVpnService.stop(applicationContext)
+        RootGateway.clearRedirect()
+        EngineController.stop()
+    }
+
+    override fun onDestroy() {
+        shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "EngineService"
+        private const val NOTIF_ID = 1
+        const val ACTION_START = "io.github.dnsguard.action.START"
+        const val ACTION_STOP = "io.github.dnsguard.action.STOP"
+
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, EngineService::class.java).setAction(ACTION_START),
+            )
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, EngineService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}

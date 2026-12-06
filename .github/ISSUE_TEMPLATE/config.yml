@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题
+    url: https://github.com/symi-daguo/dnsguard-android/security/advisories/new
+    about: 请勿公开披露可利用漏洞，走私下安全公告。

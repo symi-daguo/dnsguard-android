@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">去广告</string>
+    <string name="channel_engine">DNS 引擎</string>
+    <string name="channel_engine_desc">保持本地 DNS 过滤服务运行</string>
+    <string name="notif_running">DNSGuard 正在运行</string>
+    <string name="notif_starting">正在启动 DNS 引擎…</string>
+</resources>

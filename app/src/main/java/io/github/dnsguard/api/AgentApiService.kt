@@ -1,0 +1,427 @@
+package io.github.dnsguard.api
+
+import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import io.github.dnsguard.R
+import io.github.dnsguard.data.EngineConfig
+import io.github.dnsguard.data.SettingsRepository
+import io.github.dnsguard.engine.EngineController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.security.SecureRandom
+import java.util.Base64
+
+/**
+ * Local-only HTTP API for AI agents: health, status, log export, rule read/write.
+ * Binds exclusively to 127.0.0.1 - never exposed on the network.
+ * Every request must carry the user-configured token in X-DNSGuard-Token.
+ * The token is rotatable in Settings and is never hardcoded or logged.
+ */
+class AgentApiService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var server: ServerSocket? = null
+    private val repo by lazy { SettingsRepository(applicationContext) }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_START -> {
+                promoteForeground()
+                scope.launch { runServer() }
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun promoteForeground() {
+        val n: Notification = NotificationCompat.Builder(this, io.github.dnsguard.DnsGuardApp.CHANNEL_ID)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText("AI Agent API · 127.0.0.1:$DEFAULT_PORT")
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setOngoing(true)
+            .build()
+        ServiceCompat.startForeground(
+            this, 2, n,
+            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+        )
+    }
+
+    private suspend fun runServer() {
+        val cfg = ApiConfig.load(this)
+        if (!cfg.enabled) { stopSelf(); return }
+        try {
+            server = ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress("127.0.0.1", cfg.port), 16)
+                soTimeout = 1500
+            }
+            Log.i(TAG, "agent api listening on 127.0.0.1:${cfg.port}")
+            while (server?.isClosed == false) {
+                try {
+                    val client = server!!.accept()
+                    scope.launch { runCatching { handle(client) }.onFailure { Log.w(TAG, "handle: ${it.message}") } }
+                } catch (_: SocketTimeoutException) { /* check stop flag */ }
+                catch (e: Exception) { if (server?.isClosed == false) Log.w(TAG, "accept: ${e.message}") }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "bind failed: ${e.message}")
+            stopSelf()
+        }
+    }
+
+    private suspend fun handle(socket: java.net.Socket) {
+        val token = ApiConfig.load(this@AgentApiService).token
+        socket.use { s ->
+            s.soTimeout = 15000
+            val input = s.getInputStream()
+            val writer = s.getOutputStream().bufferedWriter(Charsets.UTF_8)
+
+            // Read raw bytes up to the blank line separating headers from body.
+            // Using one stream for both headers and body avoids BufferedReader
+            // prefetch stealing body bytes.
+            val head = StringBuilder()
+            var b = input.read()
+            while (b >= 0) {
+                head.append(b.toChar())
+                if (head.length >= 4 && head.subSequence(head.length - 4, head.length).toString() == "\r\n\r\n") break
+                b = input.read()
+            }
+            val lines = head.toString().split("\r\n")
+            if (lines.isEmpty()) { respond(writer, 400, "{}"); return }
+            val requestParts = lines[0].split(" ")
+            if (requestParts.size < 2) { respond(writer, 400, "{}"); return }
+            val method = requestParts[0]
+            val path = requestParts[1].substringBefore("?")
+
+            var headerToken = ""
+            var contentLength = 0
+            for (line in lines.drop(1)) {
+                when {
+                    line.startsWith("X-DNSGuard-Token:", ignoreCase = true) -> headerToken = line.substringAfter(":").trim()
+                    line.startsWith("Content-Length:", ignoreCase = true) -> contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                }
+            }
+            // Content-Length is bytes; read exactly that many raw bytes.
+            val body = if (contentLength > 0) {
+                val buf = ByteArray(contentLength)
+                var read = 0
+                while (read < contentLength) {
+                    val n = input.read(buf, read, contentLength - read)
+                    if (n < 0) break
+                    read += n
+                }
+                String(buf, 0, read, Charsets.UTF_8)
+            } else ""
+
+            if (headerToken != token || token.isBlank()) {
+                respond(writer, 401, """{"error":"invalid_token"}""")
+                return
+            }
+
+            val (code, json) = route(method, path, body)
+            respond(writer, code, json)
+        }
+    }
+
+    private suspend fun route(method: String, path: String, body: String): Pair<Int, String> = try {
+        when {
+            method == "GET" && path == "/health" ->
+                200 to buildJsonObject {
+                    put("ok", true)
+                    put("service", "dnsguard-agent-api")
+                    put("version", appVersion())
+                }.toString()
+
+            method == "GET" && path == "/status" -> {
+                val running = EngineController.isRunning()
+                200 to buildJsonObject {
+                    put("running", running)
+                    put("engineVersion", EngineController.version)
+                    put("rules", EngineController.ruleCount())
+                    put("listen", buildJsonArray {
+                        EngineController.listenAddrs().forEach { add(JsonPrimitive(it)) }
+                    })
+                    if (running) {
+                        val c = EngineController.counters()
+                        put("total", c.total); put("blocked", c.blocked); put("allowed", c.allowed)
+                        put("cached", c.cached); put("errors", c.errors)
+                    }
+                    put("mode", repo.mode.first().name)
+                }.toString()
+            }
+
+            method == "GET" && path == "/logs" -> {
+                val limit = 200
+                val entries = EngineController.recent(limit)
+                200 to buildJsonArray {
+                    entries.forEach { e ->
+                        add(buildJsonObject {
+                            put("domain", e.domain)
+                            put("action", e.action)
+                            put("route", e.route)
+                            put("cached", e.cached)
+                            put("ms", e.durationMs)
+                            put("error", e.error)
+                        })
+                    }
+                }.toString()
+            }
+
+            method == "GET" && path == "/rules" ->
+                200 to buildJsonObject { put("rules", repo.rulesText.first()) }.toString()
+
+            method == "POST" && path == "/rules" -> {
+                val count = EngineController.setRules(body)
+                repo.setRules(body)
+                200 to buildJsonObject { put("applied", count) }.toString()
+            }
+
+            method == "GET" && path == "/diagnose" -> {
+                val running = EngineController.isRunning()
+                val recentBlocked = EngineController.recent(200).count { it.action == "block" }
+                val c = EngineController.counters()
+                200 to buildJsonObject {
+                    put("engineRunning", running)
+                    put("rules", EngineController.ruleCount())
+                    put("blockedTotal", c.blocked)
+                    put("blockedRecent", recentBlocked)
+                    put("suggestion", when {
+                        !running -> "引擎未运行，先启动"
+                        recentBlocked == 0 -> "近期无拦截：确认目标走明文 DNS，或补充广告域名规则"
+                        else -> "拦截正常；若仍有广告，导出 /logs 找未拦域名再补规则"
+                    })
+                }.toString()
+            }
+
+            // ---- Agent full-control API: settings / config / lists / append / backup ----
+            method == "GET" && path == "/settings" -> 200 to buildJsonObject {
+                put("mode", repo.mode.first().name)
+                put("port", repo.enginePort.first())
+                put("autostart", repo.autostart.first())
+                put("lanServe", repo.lanServe.first())
+            }.toString()
+
+            method == "POST" && path == "/settings" -> (Json.parseToJsonElement(body) as? JsonObject)?.let { o ->
+                o["mode"]?.let { repo.setMode(runCatching { io.github.dnsguard.data.RunMode.valueOf(it.jString()) }.getOrDefault(io.github.dnsguard.data.RunMode.VPN)) }
+                o["port"]?.let { it.jString().toIntOrNull()?.let { p -> repo.setEnginePort(p) } }
+                o["autostart"]?.let { repo.setAutostart(it.jString() == "true") }
+                o["lanServe"]?.let { repo.setLanServe(it.jString() == "true") }
+                200 to """{"ok":true}"""
+            } ?: (400 to """{"error":"expected_json_object"}""")
+
+            method == "GET" && path == "/config" ->
+                200 to configJson(repo.config.first()).toString()
+
+            method == "POST" && path == "/config" -> runCatching {
+                val cfg = parseConfig(Json.parseToJsonElement(body))
+                repo.setConfig(cfg)
+                if (EngineController.isRunning()) {
+                    EngineController.stop()
+                    EngineController.start(cfg)
+                }
+                200 to """{"ok":true,"listen":"${cfg.listen.firstOrNull() ?: ""}"}"""
+            }.getOrElse { 400 to buildJsonObject { put("error", it.message ?: "bad_config") }.toString() }
+
+            method == "GET" && path == "/lists" -> 200 to buildJsonObject {
+                put("cn", repo.cnList.first())
+                put("gfw", repo.gfwList.first())
+            }.toString()
+
+            method == "POST" && path == "/lists" -> (Json.parseToJsonElement(body) as? JsonObject)?.let { o ->
+                val cn = o["cn"]?.jString() ?: repo.cnList.first()
+                val gfw = o["gfw"]?.jString() ?: repo.gfwList.first()
+                repo.setCnList(cn); repo.setGfwList(gfw)
+                val c = EngineController.setRoutingLists(cn, gfw)
+                200 to buildJsonObject { put("cn", c.cn); put("gfw", c.gfw) }.toString()
+            } ?: (400 to """{"error":"expected_json_object"}""")
+
+            method == "POST" && path == "/rules/append" -> {
+                val lines = body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && (it.startsWith("||") || it.startsWith("@@") || it.startsWith("#")) }.toList()
+                if (lines.isEmpty()) 400 to """{"error":"no_valid_rules"}"""
+                else {
+                    val cur = repo.rulesText.first()
+                    val add = lines.filterNot { cur.contains(it) }
+                    val merged = if (add.isEmpty()) cur else cur.trimEnd() + "\n" + add.joinToString("\n")
+                    repo.setRules(merged)
+                    val n = EngineController.setRules(merged)
+                    200 to buildJsonObject { put("added", add.size); put("applied", n) }.toString()
+                }
+            }
+
+            method == "GET" && path == "/backup" -> 200 to buildJsonObject {
+                put("version", appVersion())
+                put("rules", repo.rulesText.first())
+                put("cnList", repo.cnList.first())
+                put("gfwList", repo.gfwList.first())
+                put("config", configJson(repo.config.first()))
+                put("mode", repo.mode.first().name)
+                put("port", repo.enginePort.first())
+                put("autostart", repo.autostart.first())
+                put("lanServe", repo.lanServe.first())
+            }.toString()
+
+            method == "POST" && path == "/restore" -> runCatching {
+                val o = Json.parseToJsonElement(body) as? JsonObject
+                    ?: throw IllegalArgumentException("expected_backup_object")
+                o["rules"]?.jString()?.let { repo.setRules(it); EngineController.setRules(it) }
+                o["cnList"]?.jString()?.let { repo.setCnList(it) }
+                o["gfwList"]?.jString()?.let { repo.setGfwList(it) }
+                o["config"]?.let { repo.setConfig(parseConfig(it)) }
+                o["mode"]?.jString()?.let { repo.setMode(runCatching { io.github.dnsguard.data.RunMode.valueOf(it) }.getOrDefault(io.github.dnsguard.data.RunMode.VPN)) }
+                o["port"]?.jString()?.toIntOrNull()?.let { repo.setEnginePort(it) }
+                o["autostart"]?.jString()?.let { repo.setAutostart(it == "true") }
+                o["lanServe"]?.jString()?.let { repo.setLanServe(it == "true") }
+                val cn = repo.cnList.first(); val gfw = repo.gfwList.first()
+                if (cn.isNotBlank() || gfw.isNotBlank()) EngineController.setRoutingLists(cn, gfw)
+                200 to """{"ok":true}"""
+            }.getOrElse { 400 to buildJsonObject { put("error", it.message ?: "bad_backup") }.toString() }
+
+            else -> 404 to """{"error":"not_found"}"""
+        }
+    } catch (e: Exception) {
+        500 to buildJsonObject { put("error", e.message ?: "internal") }.toString()
+    }
+
+    private fun respond(w: java.io.BufferedWriter, code: Int, json: String) {
+        val reason = if (code == 200) "OK" else if (code == 401) "Unauthorized" else "Error"
+        w.write("HTTP/1.1 $code $reason\r\n")
+        w.write("Content-Type: application/json; charset=utf-8\r\n")
+        w.write("Content-Length: ${json.toByteArray(Charsets.UTF_8).size}\r\n")
+        w.write("Cache-Control: no-store\r\n")
+        w.write("Connection: close\r\n\r\n")
+        w.write(json)
+        w.flush()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        try { server?.close() } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
+    data class ApiConfig(val enabled: Boolean, val port: Int, val token: String) {
+        companion object {
+            suspend fun load(ctx: Context): ApiConfig {
+                val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                return ApiConfig(
+                    enabled = prefs.getBoolean(KEY_ENABLED, false),
+                    port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
+                    token = prefs.getString(KEY_TOKEN, "") ?: "",
+                )
+            }
+            fun save(ctx: Context, cfg: ApiConfig) {
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_ENABLED, cfg.enabled)
+                    .putInt(KEY_PORT, cfg.port)
+                    .putString(KEY_TOKEN, cfg.token)
+                    .apply()
+            }
+            fun newToken(): String {
+                val b = ByteArray(24)
+                SecureRandom().nextBytes(b)
+                return Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+            }
+        }
+    }
+
+    private fun parseConfig(e: JsonElement): EngineConfig {
+        val o = e as? JsonObject ?: throw IllegalArgumentException("config must be object")
+        fun arr(k: String, d: List<String>) = (o[k] as? kotlinx.serialization.json.JsonArray)
+            ?.map { it.jString() } ?: d
+        fun bool(k: String, d: Boolean) = o[k]?.jString()?.toBooleanStrictOrNull() ?: d
+        fun int(k: String, d: Int) = o[k]?.jString()?.toIntOrNull() ?: d
+        fun str(k: String, d: String) = o[k]?.jString() ?: d
+        val base = EngineConfig()
+        return EngineConfig(
+            listen = arr("listen", base.listen),
+            cnUpstreams = arr("cnUpstreams", base.cnUpstreams),
+            gfwUpstreams = arr("gfwUpstreams", base.gfwUpstreams),
+            defaultUpstreams = arr("defaultUpstreams", base.defaultUpstreams),
+            fallbacks = arr("fallbacks", base.fallbacks),
+            bootstrap = arr("bootstrap", base.bootstrap),
+            cacheEnabled = bool("cacheEnabled", base.cacheEnabled),
+            cacheSizeBytes = int("cacheSizeBytes", base.cacheSizeBytes),
+            cacheMinTTL = int("cacheMinTTL", base.cacheMinTTL),
+            cacheMaxTTL = int("cacheMaxTTL", base.cacheMaxTTL),
+            blockMode = str("blockMode", base.blockMode),
+            enableEdns = bool("enableEdns", base.enableEdns),
+            dnssec = bool("dnssec", base.dnssec),
+            maxGoroutines = int("maxGoroutines", base.maxGoroutines),
+            upstreamMode = str("upstreamMode", base.upstreamMode),
+            timeoutSeconds = int("timeoutSeconds", base.timeoutSeconds),
+            ringCapacity = int("ringCapacity", base.ringCapacity),
+        )
+    }
+
+    // Manual serialization: kotlinx.serialization's generated serializer is stripped by R8
+    // in this release build, so build the object explicitly to stay release-safe.
+    private fun configJson(cfg: EngineConfig) = buildJsonObject {
+        put("listen", buildJsonArray { cfg.listen.forEach { add(JsonPrimitive(it)) } })
+        put("cnUpstreams", buildJsonArray { cfg.cnUpstreams.forEach { add(JsonPrimitive(it)) } })
+        put("gfwUpstreams", buildJsonArray { cfg.gfwUpstreams.forEach { add(JsonPrimitive(it)) } })
+        put("defaultUpstreams", buildJsonArray { cfg.defaultUpstreams.forEach { add(JsonPrimitive(it)) } })
+        put("fallbacks", buildJsonArray { cfg.fallbacks.forEach { add(JsonPrimitive(it)) } })
+        put("bootstrap", buildJsonArray { cfg.bootstrap.forEach { add(JsonPrimitive(it)) } })
+        put("cacheEnabled", cfg.cacheEnabled)
+        put("cacheSizeBytes", cfg.cacheSizeBytes)
+        put("cacheMinTTL", cfg.cacheMinTTL)
+        put("cacheMaxTTL", cfg.cacheMaxTTL)
+        put("blockMode", cfg.blockMode)
+        put("enableEdns", cfg.enableEdns)
+        put("dnssec", cfg.dnssec)
+        put("maxGoroutines", cfg.maxGoroutines)
+        put("upstreamMode", cfg.upstreamMode)
+        put("timeoutSeconds", cfg.timeoutSeconds)
+        put("ringCapacity", cfg.ringCapacity)
+    }
+
+    private fun JsonElement.jString(): String = (this as? JsonPrimitive)?.content ?: this.toString()
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
+    } catch (_: Exception) { "unknown" }
+
+    companion object {
+        private const val TAG = "AgentApi"
+        
+        const val DEFAULT_PORT = 18553
+        private const val PREFS = "agent_api"
+        private const val KEY_ENABLED = "enabled"
+        private const val KEY_PORT = "port"
+        private const val KEY_TOKEN = "token"
+        const val ACTION_START = "io.github.dnsguard.api.START"
+        const val ACTION_STOP = "io.github.dnsguard.api.STOP"
+
+        fun start(ctx: Context) = ctx.startService(Intent(ctx, AgentApiService::class.java).setAction(ACTION_START))
+        fun stop(ctx: Context) = ctx.startService(Intent(ctx, AgentApiService::class.java).setAction(ACTION_STOP))
+    }
+}

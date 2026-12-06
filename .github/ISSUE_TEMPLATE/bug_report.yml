@@ -1,0 +1,45 @@
+name: 缺陷报告
+description: 报告一个可复现的问题
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 感谢反馈。请先确认已关闭系统「私人 DNS」，并阅读 docs/COEXISTENCE.md。
+  - type: input
+    id: version
+    attributes:
+      label: DNSGuard 版本
+      placeholder: 0.0.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 机型 / Android 版本 / root 方案
+      placeholder: Pixel 7, Android 17, Magisk 30
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行模式
+      options: [VPN, ROOT, 桌面 enginecli]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为与实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 查询记录 / nft 规则 dump
+      render: shell
