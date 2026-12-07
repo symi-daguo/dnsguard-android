@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.9] - 2026-12-07
+
+### Fixed — VPN tunnel never recovered, so filtering silently stopped
+Root causes found from device logs (`establish() returned null; VPN permission missing?`):
+1. `DnsVpnService.start()` set the "alive" flag before `establish()` succeeded, so the
+   diagnose endpoint reported a healthy tunnel that did not exist.
+2. `EngineService.boot()` returned early when the engine was already running, never
+   reaching `DnsVpnService.start()` — tunnel stayed dead.
+3. `watchdog` only restarted the engine, never re-established the VPN.
+4. `MainActivity` auto-recovery only checked the engine, not the tunnel.
+
+Fixes: alive flag set only after a successful `establish()`; boot() continues to the
+tunnel even when the engine is up; watchdog re-creates the tunnel; auto-recovery calls
+`VpnService.prepare()` and shows the system dialog when permission was revoked
+(onResume re-checks). Added a high-priority notification that deep-links back to the app
+when the grant is missing.
+
+### Verified (Xiaomi, force-stop -> relaunch)
+- before: `VPN CONNECTED` count 0 after kill; after: 1, `DnsAddresses: [/10.111.0.2]`,
+  engine running, 74 rules preserved, 0 crashes.
+
+### Added
+- `/diagnose` now reports `vpnTunnelAlive` and `privateDnsMode`, with actionable
+  suggestions when either blocks filtering.
+- AGENT-SKILL: "no effect at all" 3-step triage (engine -> tunnel -> traffic) that an
+  Agent must run before touching rules.
+
+### Rules
+- Added iQIYI TV ad endpoints `afdback.ptqy.gitv.tv` / `api-lequ.ptqy.gitv.tv`
+  (feedback + ad delivery only; the `*.inter.ptqy.gitv.tv` video CDN is shared with
+  the main feature and must never be blocked).
+- Removed the leftover `||ads.example.com^` placeholder.
+
 ## [1.0.7] - 2026-12-07
 
 ### Fixed — engine could not start on 32-bit Android TV / projectors
