@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-12-07
+
+### Added — Agent ad-discovery loop
+- `GET /ad-candidates`: scans allowed-query log for ad/tracking SDK domains,
+  returns each with `safeToBlock` and a reason. Playback CDNs (youku/cibntv/alicdn/
+  player-gw) are always marked unsafe so an Agent cannot accidentally break video.
+- Agent flow is now `/ad-candidates` -> `/rules/append` -> `/backup`, fully automated.
+
+### Confirmed
+- Accessibility service was actually enabled (user was right); earlier "service lost"
+  reading was wrong. Engine healthy: 69 rules, 177 blocks, 0 errors, PSS 42MB.
+- Youku pre-roll remains: 70s countdown on 《潜伏》, `player-gw-tsl.youku.com`, no skip button.
+
 ## [1.0.4] - 2026-12-07
 
 ### Added — diagnosability
