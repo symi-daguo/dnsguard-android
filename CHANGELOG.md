@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-07
+
+### Fixed — two real bugs found in morning Youku check
+- `defaultUpstreams` was empty; unmatched queries (PTR reverse lookups) returned
+  `no upstream specified`, accumulating 1,426 errors in ~5k queries. Default is now
+  `223.5.5.5:53` + `119.29.29.29:53`; errors verified at 0 after fix.
+- Removed 5 `cibntv.net` rules from the blocklist. Community research (2026-07)
+  confirms `valipl.cp31.ott.cibntv.net` etc. are the real video stream CDN; blocking
+  them risks playback failure. Added 10 confirmed ad/tracking domains (mmstat,
+  gdtimg, pangolin, adx-open-service, etc.) instead.
+
+### Verified
+- Xiaomi real device: 69 rules, errors 0, Youku cold start blocked 19 ad requests
+  (beizi/tanx/yunxish/voiceads/innoads), PSS 44.8MB, no crashes.
+- Honest boundary: Youku splash ad and video pre-roll still display — those assets
+  come from shared CDNs (alicdn / youku.com), DNS cannot distinguish them.
+  See docs/DESIGN.md.
+
 ## [1.0.0] - 2026-12-06
 
 First public release.
