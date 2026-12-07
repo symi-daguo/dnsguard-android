@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.6] - 2026-12-07
+
+### Added — customer-facing quick start
+- AGENT-SKILL.md: 5-minute onboarding (adb devices -> forward -> health -> diagnose ->
+  ad-candidates -> append -> backup), plus the three manual steps the customer must do.
+- Fixed three stale/dangerous lines: removed the false "no pre-roll ads" promise,
+  removed the "no ROOT test device" note, and changed the example from the destructive
+  `POST /rules` (replace-all) to `POST /rules/append`.
+
+### Fixed
+- `/ad-candidates`: explicit telemetry markers (`stat`/`track`) now win over generic
+  CDN hints, so `apd-pcdnwxstat...` is correctly classified as blockable instead of
+  being mistaken for a playback CDN.
+
+### Verified
+- End-to-end onboarding run on device: 5 ad domains injected (69->74 rules),
+  backup exported with 9 fields, overlay upgrade kept all 74 rules, 0 crashes.
+
 ## [1.0.5] - 2026-12-07
 
 ### Added — Agent ad-discovery loop
