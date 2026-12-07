@@ -212,12 +212,20 @@ class AgentApiService : Service() {
                 val c = EngineController.counters()
                 200 to buildJsonObject {
                     put("engineRunning", running)
+                    put("vpnTunnelAlive", vpnTunnelAlive())
+                    put("privateDnsMode", privateDnsMode())
                     put("splashServiceActive", splashServiceActive())
                     put("rules", EngineController.ruleCount())
                     put("blockedTotal", c.blocked)
                     put("blockedRecent", recentBlocked)
                     put("suggestion", when {
                         !running -> "引擎未运行，先启动"
+                        vpnTunnelAlive() == false && !privateDnsMode().equals("off") ->
+                            "私人 DNS 未关闭（${privateDnsMode()}），DoT 会绕过过滤；需在系统网络设置关闭私人 DNS"
+                        vpnTunnelAlive() == false ->
+                            "VPN 隧道未建立：DNS 未接管，去广告完全无效；重新打开 App 或重启引擎重建隧道"
+                        privateDnsMode() != "off" && privateDnsMode() != "unknown" ->
+                            "私人 DNS 非 off（${privateDnsMode()}），部分查询会绕过过滤"
                         Scopes.isEnabled(applicationContext) && !splashServiceActive() -> "开屏跳过已开启但系统无障碍服务被关闭，需在系统设置重新授权"
                         recentBlocked == 0 -> "近期无拦截：确认目标走明文 DNS，或补充广告域名规则"
                         else -> "拦截正常；视频贴片与正片同域，DNS 无法区分，属内容层边界"
@@ -456,6 +464,17 @@ class AgentApiService : Service() {
         put("timeoutSeconds", cfg.timeoutSeconds)
         put("ringCapacity", cfg.ringCapacity)
     }
+
+    private fun privateDnsMode(): String = runCatching {
+        android.provider.Settings.Global.getString(
+            applicationContext.contentResolver,
+            "private_dns_mode",
+        ) ?: "unknown"
+    }.getOrDefault("unknown")
+
+    private fun vpnTunnelAlive(): Boolean = runCatching {
+        io.github.dnsguard.vpn.DnsVpnService.isAlive()
+    }.getOrDefault(false)
 
     private fun splashServiceActive(): Boolean = runCatching {
         android.provider.Settings.Secure.getString(
