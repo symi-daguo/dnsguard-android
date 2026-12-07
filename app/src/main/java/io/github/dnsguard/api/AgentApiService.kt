@@ -298,7 +298,10 @@ class AgentApiService : Service() {
                 200 to buildJsonArray {
                     counts.forEach { (dom, n) ->
                         val play = playHints.any { dom.contains(it) }
-                        val ad = adHints.any { dom.contains(it) }
+                        // Explicit telemetry markers win over generic CDN hints
+                        // (e.g. apd-pcdnwxstat... is a stats endpoint, not video).
+                        val stat = dom.contains("stat") || dom.contains("track")
+                        val ad = adHints.any { dom.contains(it) } || (stat && !play)
                         if (ad || play) {
                             add(buildJsonObject {
                                 put("domain", dom)
