@@ -71,7 +71,6 @@ class SettingsRepository(private val context: Context) {
             ||google-analytics.com^
             ||adservice.google.com^
             ||scorecardresearch.com^
-            ||ads.example.com^
             ||shuzilm.cn^
             ||getui.com^
             ||igexin.com^
@@ -139,6 +138,10 @@ class SettingsRepository(private val context: Context) {
             ||adx-open-service.youku.com^
             ||nt-443-wagbridge.advertisement.alibaba-inc.com^
             ||image.9xsecndns.cn^
+            # 爱奇艺 TV（银河奇异果）：仅拦广告反馈/投放子域。贴片视频走
+            # *.inter.ptqy.gitv.tv（与正片同域）无法拦，禁止加整域规则。
+            ||afdback.ptqy.gitv.tv^
+            ||api-lequ.ptqy.gitv.tv^
         """.trimIndent()
     }
 }
