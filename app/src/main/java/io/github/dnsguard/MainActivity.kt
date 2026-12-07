@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -103,6 +106,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // If autostart was enabled but the engine was killed (MIUI/low-memory),
+        // bring it back as soon as the app process is alive again.
+        lifecycleScope.launch {
+            val s = io.github.dnsguard.data.SettingsRepository(this@MainActivity)
+            if (s.autostart.first() && !io.github.dnsguard.engine.EngineController.isRunning()) {
+                io.github.dnsguard.service.EngineService.start(this@MainActivity)
+            }
+        }
         setContent {
             MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Ds.InkDeep) {
