@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.7] - 2026-12-07
+
+### Fixed — engine could not start on 32-bit Android TV / projectors
+- Root cause: the Go engine AAR only contained `arm64-v8a` (`libgojni.so`). On 32-bit
+  Android 9 TV/projector boxes (e.g. Appotronics laser TV, MT9669/T972), the native lib
+  failed to load, the UnsatisfiedLinkError was swallowed by `runCatching`, and the UI
+  showed "engine not running" after a successful VPN grant.
+- Fix: `scripts/build-engine.sh` now builds `android/arm,android/arm64`;
+  the APK ships both `lib/armeabi-v7a/libgojni.so` and `lib/arm64-v8a/libgojni.so`.
+- Also removed `go mod tidy` / `go get -tool` from the build script, which rewrote the
+  module graph and made `gomobile bind` fail with "no exported names in the package".
+
+### Verified
+- Xiaomi phone: overlay install keeps 74 rules, engine running, 0 crashes.
+- APK ABI check: both arm64-v8a and armeabi-v7a `libgojni.so` present (23MB APK).
+
 ## [1.0.6] - 2026-12-07
 
 ### Added — customer-facing quick start
