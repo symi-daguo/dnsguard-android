@@ -1,3 +1,19 @@
+# 验证记录（v1.0.7，2026-12-07）
+
+## 光峰激光电视（Android 9）"引擎未运行"根因与修复
+
+| 项目 | 结论 |
+|---|---|
+| 现象 | 投影上 VPN 授权成功，但界面显示"引擎未运行" |
+| 根因 | 引擎 AAR 只含 `arm64-v8a` 的 `libgojni.so`；光峰激光电视（B300 MT9669 / D30 T972，Android 9）为 **32 位（armeabi-v7a）** 系统，native 库加载失败，`UnsatisfiedLinkError` 被 `runCatching` 吞掉，故不崩溃但起不来 |
+| 旁证 | 光峰投影的 TVBox 推荐包是 `leanback-armeabi_v7a`，确认 32 位 ABI |
+| 修复 | `build-engine.sh` 改为 `-target=android/arm,android/arm64`；APK 同时含 v7a 与 arm64 的 `libgojni.so` |
+| 附带修复 | 删除脚本里的 `go mod tidy`/`go get -tool`（会重写模块图导致 gomobile "no exported names"） |
+| 验证 | APK ABI 检查双架构齐全（23MB）；小米手机 1.0.7 覆盖安装保留 74 规则、引擎运行、0 崩溃 |
+
+**投影侧待办**：需在投影上允许一次 adb 调试（当前 `unauthorized`），或用 U 盘安装 1.0.7 后观察
+仪表盘"引擎运行中 / 总查询增长"确认生效。
+
 # 验证记录（v1.0.6，2026-12-07）
 
 ## 客户快速上手流程端到端验证
