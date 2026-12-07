@@ -6,7 +6,7 @@
 - 过滤、分流、统计为本项目自研；UI 为 Kotlin + Jetpack Compose（Material 3）。
 - 双模式：**VPN 模式**（免 root，仅本机）与 **ROOT 模式**（可服务整个局域网）。
 
-> **状态：v1.0.6。** DNS 引擎与 Agent API 真机验证通过（Go 单测全绿、覆盖安装不丢数据、优酷实测拦截广告 SDK 域名）；开屏跳过为实验性功能，MIUI 上未验证通过，不作为承诺能力。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> **状态：v1.0.7。** DNS 引擎与 Agent API 真机验证通过（Go 单测全绿、覆盖安装不丢数据、优酷实测拦截广告 SDK 域名）；开屏跳过为实验性功能，MIUI 上未验证通过，不作为承诺能力。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ## 为什么不是又一个 AdGuard Home 套壳
 
@@ -128,7 +128,7 @@ App 内置一个**只绑 127.0.0.1** 的 HTTP 接口，Token 在「设置」页�
 
 ## 已知限制
 
-- 引擎 AAR 目前只编 `arm64-v8a`。
+- 引擎 AAR 同时编 `arm64-v8a` 与 `armeabi-v7a`（v1.0.7 起），覆盖 32 位 Android TV / 激光电视。
 - 查询日志在内存环形缓冲中，重启不保留。
 - 尚未提供 DoH/DoT **服务端**（上游加密已支持）。
 - VPN 模式只截获明文 DNS，应用自带 DoH 会绕过。
