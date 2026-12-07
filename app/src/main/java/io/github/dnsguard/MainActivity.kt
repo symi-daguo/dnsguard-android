@@ -638,6 +638,34 @@ private fun Settings(state: UiState, vm: MainViewModel) {
                 colors = SwitchDefaults.colors(checkedThumbColor = Ds.Gold, checkedTrackColor = Ds.GoldDim),
             )
         }
+        // --- Splash ad skip (AccessibilityService, no root) ---
+        val appCtx = androidx.compose.ui.platform.LocalContext.current
+        var splashEnabled by remember {
+            mutableStateOf(io.github.dnsguard.accessibility.Scopes.isEnabled(appCtx))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().glassCard(shape = RoundedCornerShape(Ds.RadiusM)).padding(Ds.SpMd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("开屏跳过", color = Ds.Text, fontSize = 13.sp)
+                Text("需系统无障碍授权 · 自动点“跳过广告”", color = Ds.TextMuted, fontSize = 11.sp)
+            }
+            Switch(
+                checked = splashEnabled,
+                onCheckedChange = { on ->
+                    splashEnabled = on
+                    io.github.dnsguard.accessibility.Scopes.setEnabled(appCtx, on)
+                    if (on) {
+                        try {
+                            appCtx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {}
+                    }
+                },
+                colors = SwitchDefaults.colors(checkedThumbColor = Ds.Gold, checkedTrackColor = Ds.GoldDim),
+            )
+        }
+        InfoCard("开屏跳过说明", "仅对 优酷/腾讯/爱奇艺 生效；DNS 拦广告域名，无障碍点跳过按钮，两者互补。视频贴片属内容层，DNS 与无障碍都无法去除。")
         GlassField(cfg.cnUpstreams.joinToString("\n"), { vm.setConfig(cfg.copy(cnUpstreams = it.lines().filter { s -> s.isNotBlank() })) }, "国内上游", 2)
         GlassField(cfg.gfwUpstreams.joinToString("\n"), { vm.setConfig(cfg.copy(gfwUpstreams = it.lines().filter { s -> s.isNotBlank() })) }, "国外上游", 1)
         InfoCard("拦截响应", cfg.blockMode)
