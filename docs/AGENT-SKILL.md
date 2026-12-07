@@ -30,13 +30,23 @@ Token 不会出现在代码或日志里。若收到 401，说明 Token 错误或
 | GET | `/logs` | 导出最近 200 条查询记录：`domain/action/route/cached/ms/error` |
 | GET | `/rules` | 读取当前规则文本 |
 | POST | `/rules` | 用请求体（纯文本）整体替换规则，返回 `{"applied":N}` |
-| GET | `/diagnose` | 给出结构化诊断与建议 |
+| GET | `/diagnose` | 给出结构化诊断与建议（含无障碍服务真实状态） |
+| GET | `/ad-candidates` | 从日志筛出漏拦广告域名，带 safeToBlock 分类（Agent 补规则入口） |
 | GET/POST | `/settings` | 读写 模式/端口/自启/局域网服务 |
 | GET/POST | `/config` | 读写 17 项引擎配置（上游/缓存/超时/EDNS 等），写入后引擎在跑则自动重启 |
 | GET/POST | `/lists` | 读写 国内/国外分流列表，写入即应用到引擎 |
 | POST | `/rules/append` | 追加拦截规则（请求体每行一条 `||domain^`），不覆盖已有规则 |
 | GET | `/backup` | 导出全量配置（规则/列表/配置/设置/版本）用于升级备份 |
 | POST | `/restore` | 从 `/backup` 的 JSON 整体恢复 |
+
+**自动发现漏拦广告域名（推荐 Agent 日常动作）**：
+1. `GET /ad-candidates` — 返回从日志里筛出的"疑似广告但被放行"域名，每条带 `safeToBlock`：
+   - `safeToBlock=true`：广告/统计 SDK（pangolin / gdt / miaozhen / 1rtb / 66mobi / adx 等），可拦。
+   - `safeToBlock=false`：播放/视频 CDN（youku / cibntv / alicdn / player-gw 等），**严禁拦截**——与正片同域，拦了视频一起没。
+2. 把 `safeToBlock=true` 的域名整理成 `||domain^`，`POST /rules/append` 注入。
+3. `GET /backup` 留快照。
+4. **视频贴片广告不在此闭环内**：贴片流走 `player-gw-tsl.youku.com` 与正片同域，
+   DNS 无法区分，Agent 不得尝试拦截该域名（会破坏播放）。
 
 **Agent 维护闭环（日志→分析→注入→持久化）**：
 1. `GET /logs` 找 `action=="allow"` 且疑似广告的域名（排除视频/图片 CDN，见上方白名单）。
