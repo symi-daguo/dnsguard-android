@@ -212,19 +212,22 @@ class AgentApiService : Service() {
                 val c = EngineController.counters()
                 200 to buildJsonObject {
                     put("engineRunning", running)
+                    put("splashServiceActive", splashServiceActive())
                     put("rules", EngineController.ruleCount())
                     put("blockedTotal", c.blocked)
                     put("blockedRecent", recentBlocked)
                     put("suggestion", when {
                         !running -> "引擎未运行，先启动"
+                        Scopes.isEnabled(applicationContext) && !splashServiceActive() -> "开屏跳过已开启但系统无障碍服务被关闭，需在系统设置重新授权"
                         recentBlocked == 0 -> "近期无拦截：确认目标走明文 DNS，或补充广告域名规则"
-                        else -> "拦截正常；若仍有广告，导出 /logs 找未拦域名再补规则"
+                        else -> "拦截正常；视频贴片与正片同域，DNS 无法区分，属内容层边界"
                     })
                 }.toString()
             }
 
             method == "GET" && path == "/splash-skip" -> 200 to buildJsonObject {
                 put("enabled", Scopes.isEnabled(applicationContext))
+                put("serviceActive", splashServiceActive())
                 put("packages", buildJsonArray { Scopes.packages(applicationContext).forEach { add(JsonPrimitive(it)) } })
             }.toString()
 
@@ -418,6 +421,13 @@ class AgentApiService : Service() {
         put("timeoutSeconds", cfg.timeoutSeconds)
         put("ringCapacity", cfg.ringCapacity)
     }
+
+    private fun splashServiceActive(): Boolean = runCatching {
+        android.provider.Settings.Secure.getString(
+            applicationContext.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        )?.contains("SplashSkipService") == true
+    }.getOrDefault(false)
 
     private fun JsonElement.jString(): String = (this as? JsonPrimitive)?.content ?: this.toString()
 
