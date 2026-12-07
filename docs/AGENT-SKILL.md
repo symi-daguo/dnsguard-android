@@ -87,6 +87,32 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-b
 3. `GET /status` 确认 applied 增加；`GET /backup` 留一份快照。
 4. 规则写 DataStore（`dnsguard_settings.preferences_pb`），覆盖安装/OTA 不丢；只有卸载才清除。
 
+## 「完全没效果」三步定位（Agent 必做的第一步，比改规则重要）
+
+用户说"装了但什么广告都没去掉"时，**先确认链路通了，再谈规则**。99% 的情况是链路断了：
+
+```bash
+# 第 1 步：引擎在跑吗？
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/diagnose
+#   看 engineRunning。false → 让用户回 App 点「启动引擎」。
+
+# 第 2 步：VPN 隧道建了吗？（VPN 模式下最关键）
+#   diagnose 里的 vpnTunnelAlive 必须是 true。
+#   false 常见原因：进程被系统回收后 VPN 授权被撤销（MIUI/EMUI 常见），
+#   此时 establish() 返回 null，App 会弹「需要 VPN 授权」通知 —— 让用户回 App 重新允许。
+adb shell dumpsys connectivity | grep "VPN CONNECTED"   # 必须有 1 条
+adb shell dumpsys connectivity | grep -o "DnsAddresses: \[ /10\.111\.0\.2 \]"  # 必须命中
+
+# 第 3 步：DNS 真的走它吗？
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/status
+#   total 必须随使用增长。长期 0 = DNS 没接管（回第 2 步）。
+
+# 三步都过之后，再看 /ad-candidates 补规则。
+```
+
+**注意**：`vpnTunnelAlive=true` 但 `dumpsys` 里没有 `VPN CONNECTED` 说明标记失真，重启引擎重来。
+设备厂商差异：小米/华为在「应用管理 → 电池 → 无限制」加白名单，否则后台必被杀。
+
 ## 标准排障流程（严格按顺序）
 
 1. `GET /health` — 不通则检查 App 是否开启「AI 调试接口」、端口与 adb forward。
