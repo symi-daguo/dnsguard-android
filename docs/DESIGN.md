@@ -52,6 +52,26 @@
 ---
 
 
+
+### 优酷 DNS 去广告最佳方案（2026-12-07 联网核对 + 真机验证）
+
+联网核对社区最新实战（tech.juan-cool.com 2026-07、smzdm 2026 实测）后，确认最优解是
+**精确广告域名拦截 + 播放域名保护**，而不是无限加规则：
+
+| 类别 | 域名 | 处理 |
+|---|---|---|
+| 放心拦 | `yk-ssp.ad.youku.com`、`ykad-data.youku.com`、`adx-core.youku.com`、`mmstat.com`、`qzs.gdtimg.com`、穿山甲/广点通/百度 mobads | block（我们已覆盖） |
+| **必须放行** | `cibntv.net`（valipl.cp31 视频流）、`youku.com`、`alicdn.com`、`alibabadns.com`/`tbcache.com`/`alikunlun.com`（HTTPDNS 调度域） | allow/blocklist 里移除（v1.0.1 已移除误伤的 5 条 cibntv） |
+| 拦了也无效 | 开屏素材、贴片视频流 | 走同域 CDN，DNS 看不见——开屏 3/3 次仍出现，贴片仍在 |
+
+**为什么"我们的规则拦了广告但用户仍看到广告"**：拦掉的是广告 SDK 上报和统计域名
+（实测优酷启动 19 次拦截），广告素材本身走 alicdn/youku 同域，位置保留、画面照播。
+社区共识："DNS 拦开屏广告后位置不会消失，只留空框"；部分 Gian 素材连空框都不消失。
+
+**结论**：对优酷，DNS 层最佳方案已做到（精确拦广告域名 + 保护播放 CDN + 默认上游兜底），
+剩余开屏/贴片属内容层，需 LSPosed Hook 或平台会员。用户若期望"打开优酷完全无广告"，
+DNSGuard 做不到——这不是配置问题，是技术边界。
+
 ## 最终折中方案（v0.0.14 定稿）
 
 把三轮调研（工具链 / 贴片 / OpenWrt 旁路由）收敛成一个可执行结论：
