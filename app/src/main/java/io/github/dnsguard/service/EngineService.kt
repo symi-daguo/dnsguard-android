@@ -58,11 +58,13 @@ class EngineService : Service() {
         EngineController.setRules(repo.rulesText.first())
         EngineController.setRoutingLists(repo.cnList.first(), repo.gfwList.first())
 
-        EngineController.start(config).onFailure {
-            Log.e(TAG, "engine start failed", it)
-            promoteToForeground("启动失败：${it.message}")
+        val started = EngineController.start(config)
+        if (started.isFailure && !EngineController.isRunning()) {
+            Log.e(TAG, "engine start failed", started.exceptionOrNull())
+            promoteToForeground("启动失败：${started.exceptionOrNull()?.message}")
             return
         }
+        // Already-running is fine: we still must make sure the tunnel exists.
 
         when (mode) {
             RunMode.ROOT -> {
@@ -86,6 +88,12 @@ class EngineService : Service() {
                 if (mode == RunMode.ROOT) {
                     RootGateway.applyRedirect(port, serveLan = serveLan, redirectLocal = true)
                 }
+            }
+            // VPN mode: if the tunnel was revoked (system kill / another VPN took over),
+            // the engine keeps resolving but nothing is filtered. Re-establish it.
+            if (mode == RunMode.VPN && !DnsVpnService.isAlive()) {
+                Log.w(TAG, "vpn tunnel lost, re-establishing")
+                DnsVpnService.start(applicationContext, port)
             }
         }
     }
