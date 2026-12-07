@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import io.github.dnsguard.R
+import io.github.dnsguard.accessibility.Scopes
 import io.github.dnsguard.data.EngineConfig
 import io.github.dnsguard.data.SettingsRepository
 import io.github.dnsguard.engine.EngineController
@@ -221,6 +222,20 @@ class AgentApiService : Service() {
                     })
                 }.toString()
             }
+
+            method == "GET" && path == "/splash-skip" -> 200 to buildJsonObject {
+                put("enabled", Scopes.isEnabled(applicationContext))
+                put("packages", buildJsonArray { Scopes.packages(applicationContext).forEach { add(JsonPrimitive(it)) } })
+            }.toString()
+
+            method == "POST" && path == "/splash-skip" -> (Json.parseToJsonElement(body) as? JsonObject)?.let { o ->
+                o["enabled"]?.jString()?.let { Scopes.setEnabled(applicationContext, it == "true") }
+                o["packages"]?.let { el ->
+                    val set = (el as? kotlinx.serialization.json.JsonArray)?.map { it.jString() }?.toSet()
+                    if (set != null) Scopes.setPackages(applicationContext, set)
+                }
+                200 to """{"ok":true}"""
+            } ?: (400 to """{"error":"expected_json_object"}""")
 
             // ---- Agent full-control API: settings / config / lists / append / backup ----
             method == "GET" && path == "/settings" -> 200 to buildJsonObject {
