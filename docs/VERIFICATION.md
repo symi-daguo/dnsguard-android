@@ -1,3 +1,19 @@
+# 验证记录（v1.0.1，2026-12-07）
+
+## 早晨优酷广告复查：两个真 bug 根治（v1.0.1，小米真机 Android 17）
+
+| 发现 | 根因 | 修复 |
+|---|---|---|
+| errors 累积 1426/5090 查询 | `defaultUpstreams=[]`，未匹配列表的 PTR 反查报 `no upstream specified` | 默认上游填 `223.5.5.5:53` + `119.29.29.29:53`，修复后 errors=0 |
+| 播放域名被当广告拦 | `||valipl.cp31.ott.cibntv.net^` 等 5 条误伤——社区 2026-07 实测确认是视频流 CDN | 移除 5 条，补 10 条确认广告域名（mmstat/gdtimg/pangolin/adx-open-service 等） |
+
+**真机验收（1.0.1）**：69 条规则、errors=0、启动优酷拦截 19 次（sdk.beizi.biz / adx-data-u1.ubixioe.com /
+api.yunxish.com / mobads.baidu.com / youku-sdk.voiceads.cn 等）、PSS 44.8MB、0 崩溃。
+
+**诚实边界（3 次冷启动实测）**：优酷开屏广告（淘宝双12）3/3 次出现；视频贴片同样存在。
+根因：素材走 `hudong.alicdn.com` / `ykimg.alicdn.com` / `player-gw-tsl.youku.com` 等同域 CDN，
+DNS 层无法区分广告与正常内容。拦截这些域名会导致播放失败——这是物理边界，不是配置问题。
+
 # 验证记录（v1.0.0，2026-12-06）
 
 ## 1.0.0 公开发行版完整验收（小米真机 / Android 17）
