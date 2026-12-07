@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-07
+
+### Added — diagnosability
+- `/diagnose` now reports `splashServiceActive` (real system state, not just our toggle)
+  and tells the user when the accessibility service was revoked by the system.
+- `/splash-skip` now reports `serviceActive` alongside `enabled`.
+
+### Finding recorded
+- MIUI resets accessibility services enabled via `settings put secure`; only a
+  user-granted toggle in system Settings persists. Users must re-authorize in
+  system settings after reinstall if the service was previously enabled by script.
+- Youku video pre-roll (`player-gw-tsl.youku.com`) confirmed shared with main video;
+  DNS cannot remove it. vali-g1 experiment reverted (no playback improvement).
+
 ## [1.0.3] - 2026-12-07
 
 ### Fixed — engine not auto-restoring
