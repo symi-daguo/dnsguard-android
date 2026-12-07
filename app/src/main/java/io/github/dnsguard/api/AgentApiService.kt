@@ -282,6 +282,38 @@ class AgentApiService : Service() {
                 200 to buildJsonObject { put("cn", c.cn); put("gfw", c.gfw) }.toString()
             } ?: (400 to """{"error":"expected_json_object"}""")
 
+            // Agent-assisted ad discovery: allowed domains that look like ad/tracking SDKs.
+            // safe=true means blocking is low-risk; safe=false marks video/playback CDNs
+            // that MUST NOT be blocked (shared with the real video).
+            method == "GET" && path == "/ad-candidates" -> {
+                val playHints = listOf("cibntv", "player-gw", "xcdn", "pcdn", "alicdn", "ykimg",
+                    "youku.com", "aliyuncs", "alibabadns", "tbcache", "alikunlun", "cdngslb", "danmu")
+                val adHints = listOf("pangolin", "adx", "ssp", "gdt", "tanx", "umeng", "beizi",
+                    "innoads", "ubixioe", "yunxish", "voiceads", "funsdata", "adn-plus",
+                    "miaozhen", "1rtb", "66mobi", "reachmax", "adwangmai", "tracking", "sdk-track",
+                    "atm.youku", "h-adashx", "api.ad.", "open.e.kuaishou", "ads.", "advertisement")
+                val counts = EngineController.recent(300)
+                    .filter { it.action == "allow" }
+                    .groupingBy { it.domain.lowercase() }.eachCount()
+                200 to buildJsonArray {
+                    counts.forEach { (dom, n) ->
+                        val play = playHints.any { dom.contains(it) }
+                        val ad = adHints.any { dom.contains(it) }
+                        if (ad || play) {
+                            add(buildJsonObject {
+                                put("domain", dom)
+                                put("queries", n)
+                                put("safeToBlock", ad && !play)
+                                put("reason", when {
+                                    play -> "播放/视频 CDN，与正片同域，禁止拦截"
+                                    else -> "广告或统计 SDK 域名，可加入拦截规则"
+                                })
+                            })
+                        }
+                    }
+                }.toString()
+            }
+
             method == "POST" && path == "/rules/append" -> {
                 val lines = body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && (it.startsWith("||") || it.startsWith("@@") || it.startsWith("#")) }.toList()
                 if (lines.isEmpty()) 400 to """{"error":"no_valid_rules"}"""
