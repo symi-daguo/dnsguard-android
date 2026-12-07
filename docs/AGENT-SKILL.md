@@ -21,6 +21,39 @@ adb 转发后的电脑）开放一个仅绑定 127.0.0.1 的 HTTP API。你只�
 Token 不会出现在代码或日志里。若收到 401，说明 Token 错误或已被更换，
 请让用户到「设置 → AI 调试接口 → 复制 Token」重新获取。
 
+## 客户 5 分钟快速上手（Agent 直接照做，不要反问）
+
+场景：客户电脑 + USB 连接的安卓手机，装好 DNSGuard 后要立刻能用。按顺序执行：
+
+```bash
+# 1) 确认手机连接（客户需先在手机弹窗点"允许 USB 调试"）
+adb devices
+
+# 2) 打通 API（一条命令，之后所有 curl 都能用）
+adb forward tcp:18553 tcp:18553
+
+# 3) 连通性 + 拿 Token（Token 在 App「设置 → AI 调试接口」复制，让客户贴给你）
+export TOKEN="<客户给的 Token>"
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/health
+
+# 4) 一键自检：引擎/规则/无障碍/漏拦候选
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/diagnose
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/ad-candidates
+
+# 5) 把 ad-candidates 里 safeToBlock=true 的域名注入（自动补规则）
+printf '%s\n' '||example-ad.com^' | curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" \
+  --data-binary @- http://127.0.0.1:18553/rules/append
+
+# 6) 备份（升级/换机前必做）
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-backup.json
+```
+
+**客户在 App 里只需做 3 件事**：① 开「AI 调试接口」并复制 Token；② 点「启动引擎」（或开自启后打开 App 自动恢复）；③ 到系统设置 → 无障碍 → 手动开启 DNSGuard 的「开屏跳过」（脚本写入不持久，必须手动一次）。
+
+**局域网全家共用（客户第二个高频问题）**：手机 ROOT + 开「对局域网提供服务」→ 引擎绑 0.0.0.0:5353 → 路由器 DHCP 的 DNS 指向手机 IP → 全屋设备生效。无 ROOT 就走下面的 Docker 旁路由方案。客户电脑在家时，用同一份 `/backup` JSON 通过 `POST /restore` 把规则同步到家里设备，规则不漂移。
+
+**必须如实说**：DNS 层拦广告 SDK/统计域名、无障碍跳过开屏；视频贴片与正片同域，两者都去不掉。
+
 ## 可用接口
 
 | 方法 | 路径 | 用途 |
@@ -209,8 +242,8 @@ DNS 层擅长的是：广告/跟踪/恶意域名拦截、局域网共享、白�
    - 系统「私人 DNS / 加密 DNS（DoT）」
    - 浏览器「安全 DNS / DoH」
    - 路由器若开了 DoH 转发也要关。
-7. **验证**：任一设备 `nslookup baidu.com 192.168.1.50` 能解析；再打开视频 App 看无贴片广告。
-   在 DNSGuard 首页看「已拦截」持续增长；或 `GET /status` 的 `blocked` 上升。
+7. **验证**：任一设备 `nslookup baidu.com 192.168.1.50` 能解析；在 DNSGuard 首页看「已拦截」持续增长，或 `GET /status` 的 `blocked` 上升。
+   **不要承诺视频贴片消失**——贴片与正片同域，DNS 层去不掉；开屏广告由无障碍服务跳过，与此无关。
 
 ### 局域网排错（Agent 可直接执行/引导）
 - 设备解析失败：确认手机 IP 没变（DHCP 租约）、引擎在跑、手机防火墙未拦 5353。
@@ -224,7 +257,7 @@ DNS 层擅长的是：广告/跟踪/恶意域名拦截、局域网共享、白�
 - `0.0.0.0:5353` 意味着同网段任何设备都能查询这台 DNS，**只在可信局域网开启**
   （自家 WiFi 或手机热点），公共 WiFi 不要开。
 - AI 调试 API 始终只绑 `127.0.0.1:18553`，不随局域网共享对外暴露；Token 不要外发。
-- 当前测试机无 ROOT/nft，此流程为代码级实现+拓扑确认，需在有 ROOT 的设备上最终联调。
+- 无 ROOT 的设备请用上面的「Docker 旁路由 / 精简 DNS 网关」方案，效果等同且不需要手机 ROOT。
 
 ## 安全约束
 
@@ -246,9 +279,15 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/diagnose
 # 导出日志（保存给用户分析）
 curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/logs > dnsguard-logs.json
 
-# 追加规则
+# 发现漏拦广告域名（Agent 补规则的入口）
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/ad-candidates
+
+# 追加规则（务必用 /rules/append；POST /rules 是整体替换，会清空旧规则）
 curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" \
-  --data-binary @new-rules.txt http://127.0.0.1:18553/rules
+  --data-binary @new-rules.txt http://127.0.0.1:18553/rules/append
+
+# 备份
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-backup.json
 ```
 
 ---
