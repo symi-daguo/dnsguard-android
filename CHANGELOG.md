@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-07
+
+### Fixed — engine not auto-restoring
+- `MainActivity.onCreate` now restores the engine when `autostart=true` but the
+  process was killed (MIUI / low memory). Previously only `BOOT_COMPLETED` started it,
+  so after the app was killed the DNS layer silently stopped while the accessibility
+  splash-skip service kept running — ads appeared to return.
+- Verified: `am kill` -> launch app -> engine running with 69 rules, errors 0, no crash.
+
+### Observation
+- Youku splash ads: skipped in most cold starts (accessibility service).
+- Youku video pre-roll: still shown (65s countdown); stream goes through
+  `player-gw-tsl.youku.com`, shared with the real video. DNS cannot distinguish it.
+  No skip control exists, so accessibility cannot tap it either.
+
 ## [1.0.2] - 2026-12-07
 
 ### Added (experimental)
