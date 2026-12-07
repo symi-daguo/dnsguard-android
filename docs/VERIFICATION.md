@@ -1,3 +1,21 @@
+# 验证记录（v1.0.9，2026-12-07）
+
+## 光峰/小米「完全不去广告」根因与修复（以设备日志为准）
+
+| 证据 | 结论 |
+|---|---|
+| `logcat: establish() returned null; VPN permission missing?` | force-stop 后 MIUI 撤销 VPN 授权，隧道建不起来 |
+| `aliveFlag` 在 start() 即置 true | `/diagnose` 谎报 vpnTunnelAlive，掩盖了故障 |
+| `boot()` 中引擎已跑时 `onFailure{return}` | 永远走不到 `DnsVpnService.start()` |
+| `watchdog` 只重启引擎 | 隧道断开后无人重建 |
+| `dumpsys connectivity`：`VPN CONNECTED` / `tun0` / `DnsAddresses: [/10.111.0.2]` / `Uids: {0-99999}` | 正常时 VPN 确实全量接管 DNS |
+| 爱奇艺播放期间全部域名在 `*.ptqy.gitv.tv` | 规则未覆盖 → 全 allow；贴片与正片同域，加规则也拦不到 |
+
+**修复后闭环实测**：force-stop → `VPN CONNECTED`=0 → 打开 App → 自动重建，
+`VPN CONNECTED`=1、`DnsAddresses: [/10.111.0.2]`、engine=true、74 规则保留、0 崩溃。
+
+**仍需用户处理**：厂商电池白名单（无限制），否则系统仍会杀进程；爱奇艺贴片无法去除。
+
 # 验证记录（v1.0.7，2026-12-07）
 
 ## 光峰激光电视（Android 9）"引擎未运行"根因与修复
