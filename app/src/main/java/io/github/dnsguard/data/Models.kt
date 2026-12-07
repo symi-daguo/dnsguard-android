@@ -8,7 +8,7 @@ data class EngineConfig(
     val listen: List<String> = listOf("127.0.0.1:5353"),
     val cnUpstreams: List<String> = listOf("223.5.5.5:53", "119.29.29.29:53"),
     val gfwUpstreams: List<String> = listOf("https://dns.google/dns-query"),
-    val defaultUpstreams: List<String> = emptyList(),
+    val defaultUpstreams: List<String> = listOf("223.5.5.5:53", "119.29.29.29:53"),
     val fallbacks: List<String> = listOf("223.5.5.5:53"),
     val bootstrap: List<String> = listOf("223.5.5.5:53"),
     val cacheEnabled: Boolean = true,
