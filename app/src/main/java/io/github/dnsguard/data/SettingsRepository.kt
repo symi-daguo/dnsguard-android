@@ -116,11 +116,7 @@ class SettingsRepository(private val context: Context) {
             ||hc-ssp.sm.cn^
             ||sdk-log.partner.sm.cn^
             # 优酷广告 SDK / 广告段（社区规则；贴片视频走同域 CDN 无法去，但可削广告上游）
-            ||m-vali.cp31.ott.cibntv.net^
-            ||vali-g1.cp31.ott.cibntv.net^
-            ||vali-ugc.cp31.ott.cibntv.net^
-            ||valipl.cp31.ott.cibntv.net^
-            ||pl.cp31.ott.cibntv.net^
+            # cibntv.net 是视频流 CDN，不能拦（2026-12-07 社区核对：拦了会播放异常）
             ||acs4baichuan.m.taobao.com^
             ||adsmind.ugdtimg.com^
             ||amdc.m.youku.com^
@@ -132,6 +128,17 @@ class SettingsRepository(private val context: Context) {
             ||youku-acs.m.taobao.com^
             ||huichuan.sm.cn^
             ||huichuan-mc.sm.cn^
+            # 2026-12-07 社区核对：广告/追踪（不碰播放 CDN 与 alibabadns 调度域）
+            ||mmstat.com^
+            ||qzs.gdtimg.com^
+            ||ipv4.gdt.qq.com^
+            ||win.gdt.qq.com^
+            ||mi.gdt.qq.com^
+            ||pgdt.ugdtimg.com^
+            ||sdk.e.qq.com^
+            ||adx-open-service.youku.com^
+            ||nt-443-wagbridge.advertisement.alibaba-inc.com^
+            ||image.9xsecndns.cn^
         """.trimIndent()
     }
 }
