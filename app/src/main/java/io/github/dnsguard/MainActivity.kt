@@ -103,6 +103,22 @@ import io.github.dnsguard.ui.UiState
 import io.github.dnsguard.ui.glassCard
 
 class MainActivity : ComponentActivity() {
+
+    /** Set when the VPN permission dialog was opened by auto-recovery, not by a button tap. */
+    private var pendingAutoStart = false
+
+    override fun onResume() {
+        super.onResume()
+        if (!pendingAutoStart) return
+        // Back from the VPN permission dialog: start only if the grant is now in place.
+        if (android.net.VpnService.prepare(this) == null) {
+            pendingAutoStart = false
+            lifecycleScope.launch {
+                io.github.dnsguard.service.EngineService.start(this@MainActivity)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -110,8 +126,27 @@ class MainActivity : ComponentActivity() {
         // bring it back as soon as the app process is alive again.
         lifecycleScope.launch {
             val s = io.github.dnsguard.data.SettingsRepository(this@MainActivity)
-            if (s.autostart.first() && !io.github.dnsguard.engine.EngineController.isRunning()) {
-                io.github.dnsguard.service.EngineService.start(this@MainActivity)
+            if (s.autostart.first()) {
+                val engineUp = io.github.dnsguard.engine.EngineController.isRunning()
+                // In VPN mode a live engine with a dead tunnel filters nothing; restart the
+                // service so boot() re-establishes the tunnel too.
+                val vpnDown = s.mode.first() == io.github.dnsguard.data.RunMode.VPN &&
+                    !io.github.dnsguard.vpn.DnsVpnService.isAlive()
+                if (!engineUp || vpnDown) {
+                    // In VPN mode the tunnel needs a live permission grant; prepare() returns
+                    // an Intent when it is missing (e.g. after force-stop on MIUI). Launch the
+                    // system dialog instead of failing silently inside the service.
+                    if (s.mode.first() == io.github.dnsguard.data.RunMode.VPN) {
+                        val prepare = android.net.VpnService.prepare(this@MainActivity)
+                        if (prepare != null) {
+                            // Permission was lost; show the system dialog. onResume picks it up.
+                            pendingAutoStart = true
+                            startActivity(prepare)
+                            return@launch
+                        }
+                    }
+                    io.github.dnsguard.service.EngineService.start(this@MainActivity)
+                }
             }
         }
         setContent {
