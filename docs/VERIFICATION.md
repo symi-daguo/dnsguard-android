@@ -1,3 +1,20 @@
+# 验证记录（v1.0.6，2026-12-07）
+
+## 客户快速上手流程端到端验证
+
+| 步骤 | 实测 |
+|---|---|
+| adb devices / forward | 通过 |
+| `/health` | version 1.0.6 |
+| `/diagnose` | engineRunning=true, splashServiceActive=true, rules=69→74, blockedRecent=33 |
+| `/ad-candidates` | 识别 6 个可拦广告域名（tracking.miui / sdk.adx / 66mobi / pangolin / umeng / api.ad.xiaomi），15 个播放域名全标禁拦 |
+| 注入闭环 | 5 条 `POST /rules/append` → added=5, applied=74 |
+| 备份 | `/backup` 导出 9 字段 JSON |
+| 升级不丢库 | 覆盖安装 1.0.6 → 74 条规则全部保留，引擎自恢复，0 崩溃 |
+
+**结论**：客户 Agent 可用一份 Skill 完成"连接→自检→补规则→备份"全流程；局域网共享走
+同份 `/backup` JSON 在设备间同步规则，不漂移。视频贴片仍不可去（内容层边界）。
+
 # 验证记录（v1.0.5，2026-12-07）
 
 ## Agent 广告发现闭环 + 状态复核
