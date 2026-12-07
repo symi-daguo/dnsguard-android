@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-07
+
+### Added (experimental)
+- AccessibilityService-based splash-ad skip (no root): `SplashSkipService`, `Scopes`,
+  settings toggle and `GET/POST /splash-skip`. Scope limited to Youku/Tencent/iQIYI;
+  local-only, no network, no screen-content collection.
+
+### Status
+- Compiles, installs, zero crashes. **Not verified working on MIUI**: the service
+  receives events but did not reliably tap the skip control in 3 cold starts.
+  Marked experimental; use GKD for splash skipping meanwhile. Not a regression to
+  the DNS engine, which remains fully functional.
+
 ## [1.0.1] - 2026-12-07
 
 ### Fixed — two real bugs found in morning Youku check
