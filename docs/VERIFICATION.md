@@ -1,3 +1,16 @@
+# 验证记录（v1.0.5，2026-12-07）
+
+## Agent 广告发现闭环 + 状态复核
+
+| 项目 | 实测 |
+|---|---|
+| 无障碍状态 | dumpsys + settings + API 三处一致：**已启用**（上轮"掉了"判断有误） |
+| 引擎 | running=true，69 规则，177 拦截，errors=0，PSS 42MB |
+| 当前画面 | 《潜伏》贴片 70 秒 + "会员可关闭此广告"，无跳过按钮 |
+| `/ad-candidates` 分类 | 用真实日志域名验证：7 个广告 SDK（pangolin/miaozhen/1rtb/66mobi/adx/reachmax/h-adashx）判 SAFE；4 个播放 CDN（player-gw/cibntv/alicdn/atm.youku）判 NO |
+| 崩溃/ANR | 0 |
+
+**结论**：Agent 可自动补拦广告 SDK 域名，但视频贴片因同域仍不可去。
 # 验证记录（v1.0.4，2026-12-07）
 
 ## "还是有广告"最终确认
