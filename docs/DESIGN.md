@@ -72,6 +72,29 @@
 剩余开屏/贴片属内容层，需 LSPosed Hook 或平台会员。用户若期望"打开优酷完全无广告"，
 DNSGuard 做不到——这不是配置问题，是技术边界。
 
+
+### 开屏广告：无障碍自动点击方案（2026-12-07 调研 + 实现状态）
+
+联网核对 GKD（gkd-kit/gkd，45.9k★，GPL-3.0）：其"全局开屏规则"是
+`[text*="跳过"][text.length<10][visibleToUser=true]`，免 root，靠 AccessibilityService 自动点跳过。
+
+**真机取证**：优酷开屏按钮在无障碍树里确实可见：
+`text="跳过广告" resource-id=com.youku.phone:id/splash_ad_txt_skip bounds=[1036,146][1192,227]`，
+`clickable=false`（但可向上找可点击父节点 performAction(ACTION_CLICK)）。说明机制上可行。
+
+**我们已实现（1.0.2）**：`accessibility/SplashSkipService.kt` + `Scopes.kt` + 设置页开关 +
+`GET/POST /splash-skip` API；仅对优酷/腾讯/爱奇艺生效，本地存储、不联网、不采集屏幕内容。
+
+**真机验证未通过（如实记录）**：MIUI 上服务能连上、能收到 `com.youku.phone` 的
+WINDOW_CONTENT_CHANGED 事件，但 3 次冷启动仅 1 次没有开屏按钮（其余 2 次仍在），
+未出现成功点击日志。诊断发现 `rootInActiveWindow` 在 App 快速切换时仍指向 DNSGuard 自身
+（日志显示"全真派专属/引擎未运行"等自家 UI）；改用 `event.source` 后仍未稳定命中。
+按工程纪律停止继续盲改（已迭代 5 轮）。
+
+**结论**：开屏跳过的方向正确（GKD 证明可行、按钮节点可见），但当前实现在 MIUI 上未达可用状态。
+用户若要开屏跳过，现阶段用 GKD 现成方案更可靠；DNSGuard 的这项功能标记为实验性，
+不作为已验证能力对外承诺。视频贴片仍属内容层，无障碍与 DNS 均无法去除。
+
 ## 最终折中方案（v0.0.14 定稿）
 
 把三轮调研（工具链 / 贴片 / OpenWrt 旁路由）收敛成一个可执行结论：
