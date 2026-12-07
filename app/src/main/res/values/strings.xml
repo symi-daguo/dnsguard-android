@@ -5,4 +5,5 @@
     <string name="channel_engine_desc">保持本地 DNS 过滤服务运行</string>
     <string name="notif_running">DNSGuard 正在运行</string>
     <string name="notif_starting">正在启动 DNS 引擎…</string>
+    <string name="splash_skip_desc">DNSGuard 开屏跳过：仅在你选择的视频 App 中，自动点击可见的“跳过广告”按钮。不采集屏幕内容，不联网。</string>
 </resources>
