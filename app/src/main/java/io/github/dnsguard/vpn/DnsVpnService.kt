@@ -1,10 +1,16 @@
 package io.github.dnsguard.vpn
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import io.github.dnsguard.DnsGuardApp
+import io.github.dnsguard.R
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -25,6 +31,9 @@ class DnsVpnService : VpnService() {
 
     @Volatile
     private var running = false
+
+    @Volatile
+    private var vpnEstablished = false
     private var enginePort = 5353
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -50,11 +59,18 @@ class DnsVpnService : VpnService() {
             .setBlocking(true)
             .establish()
         if (fd == null) {
-            Log.e(TAG, "establish() returned null; VPN permission missing?")
+            // Permission was revoked (common after force-stop on MIUI/EMUI).
+            // Do not pretend the tunnel is up: mark stopped and ask the user to re-grant.
+            Log.e(TAG, "establish() returned null; VPN permission missing, requesting re-grant")
+            aliveFlag = false
+            vpnEstablished = false
+            notifyNeedsPermission()
             return
         }
         tun = fd
         running = true
+        vpnEstablished = true
+        aliveFlag = true
         worker = Thread({ loop(fd) }, "dnsguard-tun").apply {
             isDaemon = true
             start()
@@ -147,8 +163,31 @@ class DnsVpnService : VpnService() {
         return (sum.inv() and 0xFFFF).toInt()
     }
 
+    /** The tunnel could not be established (permission revoked). Ask the user to re-grant. */
+    private fun notifyNeedsPermission() {
+        runCatching {
+            val open = Intent(this, io.github.dnsguard.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val pi = PendingIntent.getActivity(
+                this, 0, open,
+                if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                else PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val n = NotificationCompat.Builder(this, DnsGuardApp.CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle("DNSGuard 需要 VPN 授权")
+                .setContentText("点此返回 App 重新允许 VPN，否则去广告不会生效")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(this).notify(NOTIF_PERM, n)
+        }.onFailure { Log.e(TAG, "notify needs permission failed", it) }
+    }
+
     private fun stopTun() {
         running = false
+        vpnEstablished = false
         try { tun?.close() } catch (_: Exception) {}
         tun = null
         worker = null
@@ -160,17 +199,32 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Revoked by the system or by another VPN taking over. Do NOT silently die:
+        // EngineService's watchdog re-establishes the tunnel while autostart is on.
+        Log.w(TAG, "vpn revoked by system")
         stopTun()
         stopSelf()
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Swiping the app away must not drop filtering; keep the tunnel alive.
+        Log.w(TAG, "task removed, keeping vpn")
+        super.onTaskRemoved(rootIntent)
+    }
+
     companion object {
         private const val TAG = "DnsVpnService"
+        private const val NOTIF_PERM = 1001
         private const val VPN_ADDR = "10.111.0.1"
         private const val DNS_ADDR = "10.111.0.2"
         const val ACTION_START = "io.github.dnsguard.vpn.START"
         const val ACTION_STOP = "io.github.dnsguard.vpn.STOP"
         const val EXTRA_PORT = "port"
+
+        @Volatile
+        private var aliveFlag = false
+
+        fun isAlive(): Boolean = aliveFlag
 
         fun start(context: Context, port: Int) {
             context.startService(
@@ -181,7 +235,10 @@ class DnsVpnService : VpnService() {
         }
 
         fun stop(context: Context) {
+            aliveFlag = false
             context.startService(Intent(context, DnsVpnService::class.java).setAction(ACTION_STOP))
         }
+
+        fun markStopped() { aliveFlag = false }
     }
 }
