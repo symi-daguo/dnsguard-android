@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.20] - 2026-12-08
+
+### Added — one instance per LAN (whole-home sharing without root)
+`lanServe` used to be gated behind ROOT mode, so VPN-mode users could never serve other
+devices. Now any instance can serve the LAN:
+
+- Dual listener: `127.0.0.1:5353` for the local tunnel **plus** `0.0.0.0:5354` for the LAN.
+  Port 5353 is occupied by the system mDNS responder, so LAN uses `port + 1`.
+- `GET /lan` returns the LAN address, the router-side how-to, and the "deploy only one"
+  guidance. `POST /lan {"enabled":true}` toggles it and rebinds immediately (previously it
+  restarted the engine with a stale listener list).
+- UI has no switch for this yet; the API is the entry point (TV switches are unusable by
+  remote anyway).
+
+### Verified — cross-device, from a Mac to the box
+| Query | Response |
+|---|---|
+| doubleclick.net | **NXDOMAIN** (blocked) |
+| pgdt.gtimg.cn | **NXDOMAIN** (blocked) |
+| vv6.video.qq.com | **NXDOMAIN** (blocked) |
+| www.baidu.com | NOERROR (resolved) |
+
+Router-side setup: point dnsmasq at `server=<device-ip>#5354`, or set DHCP DNS to that
+address. One device serves the whole home; if the TV stutters, move the same instance to a
+phone — do not deploy twice.
+
 ## [1.0.17] - 2026-12-08
 
 ### Added — `/export/adguard` (rules as a whole-home amplifier)
