@@ -18,6 +18,7 @@ object RuleSubscriptions {
     private const val KEY_URLS = "urls"
     private const val KEY_LAST = "last_result"
     private const val MAX_RULES = 30_000
+    private const val KEY_LAST_AT = "last_fetch_at"
 
     /** Maintained lists that are safe to merge (no playback/CDN domains). */
     val DEFAULT_URLS = listOf(
@@ -37,6 +38,19 @@ object RuleSubscriptions {
     }
 
     fun lastResult(ctx: Context): String = prefs(ctx).getString(KEY_LAST, "") ?: ""
+
+    fun lastFetchAt(ctx: Context): Long = prefs(ctx).getLong(KEY_LAST_AT, 0L)
+
+    private fun markFetched(ctx: Context) {
+        prefs(ctx).edit().putLong(KEY_LAST_AT, System.currentTimeMillis()).apply()
+    }
+
+    /** True when the list is older than [intervalMs] and there is something to fetch. */
+    fun isStale(ctx: Context, intervalMs: Long = DEFAULT_INTERVAL_MS): Boolean =
+        urls(ctx).isNotEmpty() && System.currentTimeMillis() - lastFetchAt(ctx) > intervalMs
+
+    /** Daily refresh: ad lists churn, but a daily pull is plenty and keeps writes low. */
+    const val DEFAULT_INTERVAL_MS = 24L * 60 * 60 * 1000
 
     private fun setLastResult(ctx: Context, text: String) {
         prefs(ctx).edit().putString(KEY_LAST, text).apply()
@@ -122,6 +136,7 @@ object RuleSubscriptions {
         val merged = existing.joinToString("\n")
         val summary = "added=$totalAdded total=${existing.size} :: $perSource".trim()
         setLastResult(ctx, summary)
+        markFetched(ctx)
         Log.i(TAG, summary)
         return merged to summary
     }
