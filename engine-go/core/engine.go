@@ -10,6 +10,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"github.com/c2h5oh/datasize"
 	"log/slog"
 	"net"
 	"strings"
@@ -161,14 +162,14 @@ func New(cfg Config, logger *slog.Logger) (*Engine, error) {
 		if err != nil {
 			return nil, fmt.Errorf("cn upstreams: %w", err)
 		}
-		e.cnCustom = proxy.NewCustomUpstreamConfig(uc, cfg.CacheEnabled, cfg.CacheSizeBytes, cfg.EnableEDNS)
+		e.cnCustom = proxy.NewCustomUpstreamConfig(uc, cfg.CacheEnabled, datasize.ByteSize(cfg.CacheSizeBytes), cfg.EnableEDNS)
 	}
 	if len(cfg.GFWUpstreams) > 0 {
 		uc, err := proxy.ParseUpstreamsConfig(cfg.GFWUpstreams, opts.Clone())
 		if err != nil {
 			return nil, fmt.Errorf("gfw upstreams: %w", err)
 		}
-		e.gfwCustom = proxy.NewCustomUpstreamConfig(uc, cfg.CacheEnabled, cfg.CacheSizeBytes, cfg.EnableEDNS)
+		e.gfwCustom = proxy.NewCustomUpstreamConfig(uc, cfg.CacheEnabled, datasize.ByteSize(cfg.CacheSizeBytes), cfg.EnableEDNS)
 	}
 
 	udpAddrs, tcpAddrs, err := listenAddrs(cfg.Listen)
@@ -192,7 +193,7 @@ func New(cfg Config, logger *slog.Logger) (*Engine, error) {
 		UDPListenAddr:          udpAddrs,
 		TCPListenAddr:          tcpAddrs,
 		CacheEnabled:           cfg.CacheEnabled,
-		CacheSizeBytes:         cfg.CacheSizeBytes,
+		CacheSizeBytes:         datasize.ByteSize(cfg.CacheSizeBytes),
 		CacheMinTTL:            cfg.CacheMinTTL,
 		CacheMaxTTL:            cfg.CacheMaxTTL,
 		DNSSECEnabled:          cfg.DNSSEC,
