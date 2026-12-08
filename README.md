@@ -6,7 +6,7 @@
 - 过滤、分流、统计为本项目自研；UI 为 Kotlin + Jetpack Compose（Material 3）。
 - 双模式：**VPN 模式**（免 root，仅本机）与 **ROOT 模式**（可服务整个局域网）。
 
-> **状态：v1.1.1。** DNS 引擎与 Agent API 真机验证通过（Go 单测全绿、覆盖安装不丢数据、优酷实测拦截广告 SDK 域名）；开屏跳过为实验性功能，MIUI 上未验证通过，不作为承诺能力。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> **状态：v1.1.2。** DNS 引擎与 Agent API 真机验证通过（Go 单测全绿、覆盖安装不丢数据、优酷实测拦截广告 SDK 域名）；开屏跳过为实验性功能，MIUI 上未验证通过，不作为承诺能力。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ## 为什么不是又一个 AdGuard Home 套壳
 
