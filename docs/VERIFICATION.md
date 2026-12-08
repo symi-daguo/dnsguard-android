@@ -1,3 +1,25 @@
+# 验证记录（v1.0.10，2026-12-08）· 小米盒子 MiTV-AZFP0（Android 9 / armeabi-v7a）
+
+| 检查项 | 实测 |
+|---|---|
+| 安装 | `primaryCpuAbi=armeabi-v7a`，32 位 `libgojni.so` 生效（ABI 修复验证） |
+| 引擎/VPN | 引擎运行，`tun0`，`DnsAddresses: 10.111.0.2`，`VPN CONNECTED` |
+| 正常域名 | baidu / qq.com / mi.com 全部正常解析 |
+| 广告域名 | doubleclick.net、google-analytics.com、ads.doubleclick.net → NXDOMAIN |
+| 银河奇异果启动 | 111 查询 / 20 拦截 / 91 放行，规则 69 条 |
+| 转发错误 | 0（修复前持续 `Poll timed out`） |
+
+**根因**：该 ROM 上，隧道内 UDP 发往 127.0.0.1:5353 不投递（loopback 走 VPN 网络），
+引擎永远收不到包。改为 **DNS-over-TCP**（引擎本就监听 TCP/5353）后解决。
+早前的 `addDisallowedApplication` / `protect()` 实验已移除——隧道只路由 DNS 虚拟地址，
+引擎上游本就不经过隧道，无需豁免。
+
+**TV 操作限制（重要）**：MiTV 盒子无触摸设备，`input tap` 对系统级对话框（VPN 授权）
+无效，D-pad 也无法让按钮获得焦点。可用 `adb shell appops set io.github.dnsguard
+ACTIVATE_VPN allow` 预授权绕过；或插 USB 鼠标点一次。
+
+**边界**：视频贴片（爱奇艺 99s、优酷 65s）与正片同域，DNS 层无法去除。
+
 # 验证记录（v1.0.9，2026-12-07）
 
 ## 光峰/小米「完全不去广告」根因与修复（以设备日志为准）
