@@ -4,6 +4,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-12-08
+
+### Fixed — no filtering on Android 9 TV boxes (MiTV / projectors)
+Symptom: engine ran, VPN was up, but every lookup failed and nothing was blocked.
+`logcat` showed `forward failed: SocketTimeoutException: Poll timed out` while the
+engine's counters stayed frozen, i.e. the packet never reached the engine.
+
+Root cause: on this ROM, UDP sent from inside the tunnel to 127.0.0.1:5353 is not
+delivered (loopback through the VPN network). The engine also listens on TCP/5353,
+so the tunnel worker now uses **DNS-over-TCP** (2-byte length prefix) instead of UDP.
+
+Also removed the earlier `addDisallowedApplication` / `protect()` experiments — with
+the tunnel routing only the DNS virtual address, the engine's own upstream lookups
+already bypass it, so neither is needed.
+
+### Verified on MiTV-AZFP0 (Android 9, armeabi-v7a)
+| Check | Result |
+|---|---|
+| Install | `primaryCpuAbi=armeabi-v7a` (32-bit lib used) |
+| Engine / VPN | running, `tun0`, `DnsAddresses: 10.111.0.2` |
+| Normal domains | baidu / qq / mi all resolve |
+| Ad domains | doubleclick.net / google-analytics.com / ads.doubleclick.net -> NXDOMAIN |
+| iQIYI launch | 111 queries, 20 blocked, 91 allowed |
+| Forward errors | 0 (was continuous before) |
+
 ## [1.0.9] - 2026-12-07
 
 ### Fixed — VPN tunnel never recovered, so filtering silently stopped
