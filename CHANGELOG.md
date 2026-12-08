@@ -4,6 +4,36 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.17] - 2026-12-08
+
+### Added — `/export/adguard` (rules as a whole-home amplifier)
+Exports the device's rule set as AdGuard Home / dnsmasq compatible text with a header
+(rule count, usage, and the SSAI boundary note). Lets a router serve every device on the
+LAN with the same list this device uses — no OpenWrt required on the client side.
+
+### Verified against a real OpenWrt (AdGuard Home v1.0.2, 2026-12-08)
+Deployed AGH v1.0.2 on the user's OpenWrt-SE (x86_64, Linux 6.1.45) at 127.0.0.1:5336
+beside the existing dnsmasq, loaded anti-ad (95,088 rules) and compared:
+
+| Domain | AGH (95k rules) | existing dnsmasq | DNSGuard APK |
+|---|---|---|---|
+| doubleclick.net | 0.0.0.0 blocked | resolves | blocked |
+| google-analytics.com | 0.0.0.0 blocked | resolves | blocked |
+| pgdt.gtimg.cn | 0.0.0.0 blocked | resolves | blocked |
+| **vv6.video.qq.com** | **101.91.17.81 NOT blocked** | resolves | **blocked** |
+| vv.video.qq.com | resolves (correct) | resolves | resolves |
+
+After injecting our four extra rules into AGH, `vv6.video.qq.com` returned `::` while
+`vv.video.qq.com` kept resolving — confirming the two rule sets are complementary and that
+rule export/import works end to end.
+
+### Findings
+- The router had **five ad-blocking packages installed and none running**
+  (AdGuardHome/adbyby/openclash/mosdns/smartdns all stopped; only dnsmasq + ssrplus active),
+  so "OpenWrt already blocks everything" did not hold on this device.
+- Even a fully configured AGH + 95k rules **cannot strip Tencent Video pre-roll**: the ad
+  shares `vv.video.qq.com` with the feature, which must stay resolvable.
+
 ## [1.0.16] - 2026-12-08
 
 ### Added — boundary knowledge baked into `/report`
