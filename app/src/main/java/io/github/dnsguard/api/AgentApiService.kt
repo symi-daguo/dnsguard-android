@@ -290,6 +290,54 @@ class AgentApiService : Service() {
                 200 to buildJsonObject { put("cn", c.cn); put("gfw", c.gfw) }.toString()
             } ?: (400 to """{"error":"expected_json_object"}""")
 
+            // One-shot structured report for Agents to relay back to the developer.
+            method == "GET" && path == "/report" -> {
+                val recent = EngineController.recent(300)
+                val blocked = recent.filter { it.action == "block" }
+                val allowed = recent.filter { it.action == "allow" }
+                val playHints = listOf("cibntv", "player-gw", "xcdn", "pcdn", "alicdn", "ykimg",
+                    "youku.com", "qq.com", "gtimg", "tencent-cloud", "gitv.tv", "aiseet", "atianqi")
+                val adHints = listOf("pangolin", "adx", "ssp", "gdt", "tanx", "umeng", "beizi",
+                    "innoads", "ubixioe", "yunxish", "voiceads", "funsdata", "adn-plus",
+                    "miaozhen", "1rtb", "66mobi", "reachmax", "adwangmai", "tracking", "sdk-track",
+                    "atm.youku", "h-adashx", "api.ad.", "ads.")
+                val suspects = allowed.map { it.domain.lowercase() }.distinct().filter { dom ->
+                    adHints.any { dom.contains(it) }
+                }
+                val playbackOnly = allowed.map { it.domain.lowercase() }.distinct().filter { dom ->
+                    playHints.any { dom.contains(it) } && adHints.none { dom.contains(it) }
+                }
+                200 to buildJsonObject {
+                    put("generatedAt", System.currentTimeMillis())
+                    put("engine", buildJsonObject {
+                        put("running", EngineController.isRunning())
+                        put("rules", EngineController.ruleCount())
+                        put("vpnTunnelAlive", vpnTunnelAlive())
+                        put("privateDnsMode", privateDnsMode())
+                        put("splashServiceActive", splashServiceActive())
+                    })
+                    put("queries", buildJsonObject {
+                        put("recent", recent.size)
+                        put("blocked", blocked.size)
+                        put("allowed", allowed.size)
+                    })
+                    put("blockedDomains", buildJsonArray {
+                        blocked.map { it.domain }.distinct().take(50).forEach { add(JsonPrimitive(it)) }
+                    })
+                    put("unblockedAdSuspects", buildJsonArray {
+                        suspects.take(50).forEach { add(JsonPrimitive(it)) }
+                    })
+                    put("playbackDomains", buildJsonArray {
+                        playbackOnly.take(50).forEach { add(JsonPrimitive(it)) }
+                    })
+                    put("conclusion", when {
+                        !EngineController.isRunning() -> "engine_down"
+                        blocked.isEmpty() -> "no_blocks_this_session"
+                        else -> "filtering_active"
+                    })
+                }.toString()
+            }
+
             // Agent-assisted ad discovery: allowed domains that look like ad/tracking SDKs.
             // safe=true means blocking is low-risk; safe=false marks video/playback CDNs
             // that MUST NOT be blocked (shared with the real video).
@@ -393,10 +441,17 @@ class AgentApiService : Service() {
         companion object {
             suspend fun load(ctx: Context): ApiConfig {
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                // Agent-first: the API is on by default (127.0.0.1 only, token-protected)
+                // so any on-device Agent can read logs without the user hunting a toggle.
+                var token = prefs.getString(KEY_TOKEN, "") ?: ""
+                if (token.isBlank()) {
+                    token = newToken()
+                    prefs.edit().putString(KEY_TOKEN, token).apply()
+                }
                 return ApiConfig(
-                    enabled = prefs.getBoolean(KEY_ENABLED, false),
+                    enabled = prefs.getBoolean(KEY_ENABLED, true),
                     port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
-                    token = prefs.getString(KEY_TOKEN, "") ?: "",
+                    token = token,
                 )
             }
             fun save(ctx: Context, cfg: ApiConfig) {
