@@ -290,6 +290,51 @@ class AgentApiService : Service() {
                 200 to buildJsonObject { put("cn", c.cn); put("gfw", c.gfw) }.toString()
             } ?: (400 to """{"error":"expected_json_object"}""")
 
+            // LAN sharing: one instance serves the whole network.
+            method == "GET" && path == "/lan" -> {
+                val repo = io.github.dnsguard.data.SettingsRepository(applicationContext)
+                val enabled = repo.lanServe.first()
+                val port = repo.enginePort.first()
+                val ip = localIpv4()
+                200 to buildJsonObject {
+                    put("enabled", enabled)
+                    put("port", port + 1)
+                    val lanPort = port + 1
+                put("address", if (enabled && ip != null) "$ip:$lanPort" else "127.0.0.1:$port")
+                    put("ip", ip ?: "")
+                    put("howTo", buildJsonArray {
+                        add(JsonPrimitive("路由器(OpenWrt/iKuai)把 DNS 转发到该地址，例如 dnsmasq: server=$ip#${port + 1}"))
+                        add(JsonPrimitive("或在 DHCP 里把下发的 DNS 改成该地址，全屋设备自动生效"))
+                        add(JsonPrimitive("电视/盒子等不能自定义端口的设备，需要在路由器上做端口转发到 ${port + 1}"))
+                        add(JsonPrimitive("只需部署一台：电视不卡就装在电视上，卡就装在手机上，不要重复部署"))
+                    })
+                    put("note",
+                        "非 root 无法绑定 53 端口，因此监听 ${port + 1}；路由侧转发一次即可全屋生效。" +
+                        "本机自身仍走 VPN 隧道，两者互不冲突。")
+                }.toString()
+            }
+
+            method == "POST" && path == "/lan" -> (Json.parseToJsonElement(body) as? JsonObject)?.let { o ->
+                val repo = io.github.dnsguard.data.SettingsRepository(applicationContext)
+                val want = o["enabled"]?.jString()?.toBooleanStrictOrNull() ?: false
+                kotlinx.coroutines.runBlocking { repo.setLanServe(want) }
+                // Rebind with the correct listener set (loopback + LAN port), not the stale config.
+                val port = kotlinx.coroutines.runBlocking { repo.enginePort.first() }
+                val listen = if (want) listOf("127.0.0.1:$port", "0.0.0.0:${port + 1}")
+                             else listOf("127.0.0.1:$port")
+                if (EngineController.isRunning()) {
+                    val cfg = kotlinx.coroutines.runBlocking { repo.config.first() }
+                    EngineController.start(cfg.copy(listen = listen))
+                }
+                200 to buildJsonObject {
+                    put("ok", true)
+                    put("enabled", want)
+                    put("address", if (want) "${localIpv4() ?: "?"}:${
+                        kotlinx.coroutines.runBlocking { repo.enginePort.first() } + 1}" else "127.0.0.1")
+                    put("restartRequired", true)
+                }.toString()
+            } ?: (400 to """{"error":"expected_json_object"}""")
+
             // Export rules in AdGuard Home / dnsmasq-friendly form so a router can act as
             // a whole-home amplifier for the same list this device uses.
             method == "GET" && path == "/export/adguard" -> {
@@ -590,6 +635,17 @@ class AgentApiService : Service() {
         put("timeoutSeconds", cfg.timeoutSeconds)
         put("ringCapacity", cfg.ringCapacity)
     }
+
+    /** First non-loopback IPv4 address, for LAN sharing hints. */
+    private fun localIpv4(): String? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .asSequence()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList().asSequence() }
+            .filterIsInstance<java.net.Inet4Address>()
+            .firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }
+            ?.hostAddress
+    }.getOrNull()
 
     private fun privateDnsMode(): String = runCatching {
         android.provider.Settings.Global.getString(
