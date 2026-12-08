@@ -17,7 +17,9 @@ object RuleSubscriptions {
     private const val PREFS = "dnsguard_subscriptions"
     private const val KEY_URLS = "urls"
     private const val KEY_LAST = "last_result"
-    private const val MAX_RULES = 30_000
+    // Raised from 30k: the default sources carry ~95k + 12k lines, so the old cap threw
+    // away two thirds of the list. 100k is still bounded and measured OK (see VERIFICATION).
+    private const val MAX_RULES = 100_000
     private const val KEY_LAST_AT = "last_fetch_at"
 
     /** Maintained lists that are safe to merge (no playback/CDN domains). */
