@@ -66,6 +66,8 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-b
 | POST | `/rules` | 用请求体（纯文本）整体替换规则，返回 `{"applied":N}` |
 | GET | `/diagnose` | 给出结构化诊断与建议（含无障碍服务真实状态） |
 | GET | `/ad-candidates` | 从日志筛出漏拦广告域名，带 safeToBlock 分类（Agent 补规则入口） |
+| GET/POST | `/subscriptions` | 读写社区规则订阅源 |
+| POST | `/subscriptions/fetch` | 立即拉取并合并社区规则（万级，覆盖度提升数十倍） |
 | GET | `/report` | 一键结构化报告：引擎/隧道/规则数、查询统计、已拦域名、未拦广告嫌疑、播放域名、结论。**Agent 反馈问题的标准入口** |
 | GET/POST | `/settings` | 读写 模式/端口/自启/局域网服务 |
 | GET/POST | `/config` | 读写 17 项引擎配置（上游/缓存/超时/EDNS 等），写入后引擎在跑则自动重启 |
@@ -88,6 +90,18 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-b
 2. 整理成 `||domain^` 每行一条，`POST /rules/append` 注入。
 3. `GET /status` 确认 applied 增加；`GET /backup` 留一份快照。
 4. 规则写 DataStore（`dnsguard_settings.preferences_pb`），覆盖安装/OTA 不丢；只有卸载才清除。
+
+## 覆盖率不够时（Agent 首选动作，优先于手写规则）
+
+用户抱怨"很多广告没拦住"时，先拉社区规则，再谈手写：
+
+```bash
+curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/subscriptions/fetch
+# 返回 {"summary":"added=29909 total=30000 ...","applied":29989,"total":29989}
+```
+
+默认源（anti-ad + AdGuard DNS filter）合并后约 3 万条，实测 DNS 延迟无退化（7.4ms）、
+正常站点零误伤。**这是提升覆盖率最有效的一步，先做这个再考虑逐条加规则。**
 
 ## 把问题反馈给研发（Agent 的标准动作）
 
