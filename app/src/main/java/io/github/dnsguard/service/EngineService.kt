@@ -35,6 +35,9 @@ class EngineService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val repo by lazy { SettingsRepository(applicationContext) }
 
+    @Volatile
+    private var subsRefreshRunning = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -94,6 +97,23 @@ class EngineService : Service() {
             if (mode == RunMode.VPN && !DnsVpnService.isAlive()) {
                 Log.w(TAG, "vpn tunnel lost, re-establishing")
                 DnsVpnService.start(applicationContext, port)
+            }
+            // Refresh community lists at most once a day. Runs off the watchdog thread so a
+            // slow download never stalls tunnel recovery.
+            if (!subsRefreshRunning && io.github.dnsguard.data.RuleSubscriptions.isStale(applicationContext)) {
+                subsRefreshRunning = true
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        Log.i(TAG, "refreshing rule subscriptions")
+                        val current = repo.rulesText.first()
+                        val (merged, summary) = io.github.dnsguard.data.RuleSubscriptions
+                            .fetchAndMerge(applicationContext, current)
+                        repo.setRules(merged)
+                        EngineController.setRules(merged)
+                        Log.i(TAG, "subscriptions refreshed: $summary")
+                    }.onFailure { Log.w(TAG, "subscription refresh failed", it) }
+                    subsRefreshRunning = false
+                }
             }
         }
     }
