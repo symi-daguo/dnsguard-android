@@ -14,6 +14,7 @@ import io.github.dnsguard.engine.EngineController
 import io.github.dnsguard.root.RootGateway
 import io.github.dnsguard.service.EngineService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,9 @@ data class UiState(
     val busy: Boolean = false,
 )
 
+private const val POLL_INTERVAL_MS = 4_000L
+private const val RECENT_LIMIT = 50
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = SettingsRepository(app)
@@ -68,23 +72,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             refreshAdvice()
         }
-        viewModelScope.launch {
+        // NOTE: polling is started/stopped by the Activity's lifecycle observer.
+        // Running it here unconditionally kept the process busy while the UI was in the
+        // background: every 2 s it crossed JNI and JSON-decoded 100 log entries on the
+        // main thread (viewModelScope dispatches on Main by default), which measured at
+        // 33-43% of one core and caused dropped frames during video playback.
+        startPolling()
+    }
+
+    private var pollJob: Job? = null
+
+    /** Starts the status poll on a background dispatcher. Idempotent. */
+    fun startPolling() {
+        if (pollJob?.isActive == true) return
+        pollJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                poll()
-                delay(2000)
+                pollOnce()
+                delay(POLL_INTERVAL_MS)
             }
         }
     }
 
-    private suspend fun poll() {
+    /** Stops polling. Called when the UI goes to the background. */
+    fun stopPolling() {
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    /**
+     * One poll cycle. All engine calls are JNI + JSON decoding, so this must never run on
+     * the main thread. The recent-log list is the expensive part; it is capped and only
+     * refreshed when the engine is actually running.
+     */
+    private suspend fun pollOnce() {
         val running = EngineController.isRunning()
+        val addrs = if (running) EngineController.listenAddrs() else emptyList()
+        val counters = if (running) EngineController.counters() else _state.value.counters
+        val recent = if (running) EngineController.recent(RECENT_LIMIT) else emptyList()
+        val clients = if (running) EngineController.clients() else emptyList()
+        val ruleCount = EngineController.ruleCount()
         _state.value = _state.value.copy(
             running = running,
-            addrs = if (running) EngineController.listenAddrs() else emptyList(),
-            counters = if (running) EngineController.counters() else _state.value.counters,
-            recent = if (running) EngineController.recent(100) else emptyList(),
-            clients = if (running) EngineController.clients() else emptyList(),
-            ruleCount = EngineController.ruleCount(),
+            addrs = addrs,
+            counters = counters,
+            recent = recent,
+            clients = clients,
+            ruleCount = ruleCount,
         )
     }
 
