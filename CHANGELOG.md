@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.31] - 2026-12-08
+
+### Added — `/report.valueSummary`: what this box actually did for the home
+Turns counters into plain language an owner can understand, because "blocked 8,247 requests"
+means nothing without interpretation:
+
+```json
+"valueSummary": {
+  "blockedTotal": 8, "allowedTotal": 27, "blockRatePercent": 22,
+  "categories": {"视频平台埋点": 4, "第三方广告追踪": 2, "厂商推广与统计": 2},
+  "plainText": "这台设备已为家里挡下 8 次广告与追踪请求（…）。这些都是电视开机广告、
+                桌面推荐、应用内广告位和隐私上报背后的真实请求。",
+  "notCovered": "视频平台的贴片/前贴广告与正片同源，DNS 层无法拦截…"
+}
+```
+
+Measured on MiTV-AZFP0 after a Tencent Video cold start: **35 queries, 8 blocked, 22%**.
+Uses lifetime engine counters (not the ring buffer) so the number reflects the whole
+session rather than the last 200 entries.
+
 ## [1.0.28 / 1.0.29] - 2026-12-08
 
 ### Learned from recent GitHub projects (searched by creation date, not stars)
