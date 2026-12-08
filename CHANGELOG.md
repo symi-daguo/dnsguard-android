@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-08
+
+### Fixed — background service-start crash (P0, introduced by the 1.2.0 keep-alive work)
+Reported by the 1.2.0 retest: "只需修 `startService` 那一个崩溃就能交付".
+
+**Root cause**: the engine watchdog restarts the tunnel when it finds it down
+(`EngineService` watchdog → `DnsVpnService.start(...)`). That call used
+`context.startService()`. From Android 8 onward a background app may not start a background
+service that way — it throws `BackgroundServiceStartNotAllowedException`. Because the
+watchdog runs *by definition* while the app is in the background, this crashed reliably.
+
+Three call sites were affected:
+
+| Call site | Was | Now |
+|---|---|---|
+| `DnsVpnService.start()` | `context.startService(...)` | `ContextCompat.startForegroundService(...)` |
+| `DnsVpnService.stop()` | `startService(ACTION_STOP)` | `stopService(...)` |
+| `EngineService.stop()` | `startService(ACTION_STOP)` | `stopService(...)` |
+| `AgentApiService.start()/stop()` | `startService(...)` | `startForegroundService` / `stopService` |
+
+`DnsVpnService` also gained a foreground notification (`promoteToForeground()` with
+`FOREGROUND_SERVICE_TYPE_SPECIAL_USE`), which is mandatory within 5 s of
+`startForegroundService()` — without it the fix would merely trade a crash for an ANR.
+
+`stopService()` needs no start, so it is safe from any lifecycle state; that is why every
+stop path was converted instead of being guarded with try/catch.
+
 ## [1.2.0] - 2026-12-08
 
 Response to the independent audit of 1.1.2 (`2026-12-08-audit-dnsguard-1.1.2.md`,
