@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-08
+
+### Fixed — restore silently dropped the LAN listener
+`/restore` re-applied rules and routing but restarted nothing, so a snapshot that had
+`lanServe=true` came back with `listen=[127.0.0.1:5353]` only — the whole-home listener
+was gone while `/lan` still reported `enabled=true`. Restore now rebuilds the listener set
+from the restored settings and restarts the engine.
+
+Verified after the fix: `listen = ['127.0.0.1:5353', '[::]:5354']`, rules 94,933,
+`errors: 0`, `lanServe: true @ :5354`.
+
+### Clarified — two "crashes" in the audit were not ours
+`FATAL EXCEPTION IN SYSTEM PROCESS / Death link does not exist` came from Android's own
+accessibility service (triggered by repeated installs), and the `i.mitv.appstor` APK errors
+came from Xiaomi's app store scanning a stale path. DNSGuard itself logged no errors.
+
 ## [1.1.0] - 2026-12-08
 
 First version intended for public use by partners. Focus: **nothing a user configures can
