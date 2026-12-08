@@ -366,6 +366,21 @@ class AgentApiService : Service() {
                     put("playbackDomains", buildJsonArray {
                         playbackOnly.take(50).forEach { add(JsonPrimitive(it)) }
                     })
+                    // Apps whose pre-roll shares the feature's own CDN (server-side ad
+                    // insertion). No DNS/hosts rule can separate them; recorded here so an
+                    // Agent can explain the boundary instead of guessing at rules.
+                    put("sameOriginAdApps", buildJsonArray {
+                        listOf(
+                            "com.ktcp.video (腾讯视频 TV / 云视听极光)",
+                            "com.gitvdemo.video (银河奇异果 / 爱奇艺 TV)",
+                            "com.youku.phone (优酷)",
+                            "com.qiyi.video (爱奇艺手机版)",
+                        ).forEach { add(JsonPrimitive(it)) }
+                    })
+                    put("boundaryNote",
+                        "上述 App 的贴片/前贴广告与正片同域传输（SSAI），DNS、hosts、Clash 规则、" +
+                        "OpenWrt 插件等网络层手段一律无法区分；无障碍也无法点击（无跳过按钮）。" +
+                        "唯一可行路径是应用层 hook，需 root+LSPosed 或重打包（改签名），不属于可交付方案。")
                     put("conclusion", when {
                         !EngineController.isRunning() -> "engine_down"
                         blocked.isEmpty() -> "no_blocks_this_session"
