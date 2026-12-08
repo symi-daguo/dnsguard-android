@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.11] - 2026-12-08
+
+### Added — Tencent Video (云视听极光) ad domains
+Community rules (Loon/Surge/Stash 2025-2026) cross-checked on device:
+
+| Domain | Purpose | Note |
+|---|---|---|
+| `vv6.video.qq.com` | ad-only video CDN | the real feature uses `vv.video.qq.com`, verified still resolving |
+| `pgdt.gtimg.cn` | GDT ad delivery | our list only had `pgdt.ugdtimg.com` |
+| `adsmind.gdtimg.com` | GDT creative | |
+| `info4/info6.video.qq.com` | ad metadata | |
+| `otheve.beacon.qq.com` | ad beacon | |
+| `trace.video.qq.com` | playback/ad tracing | |
+| `reachmax.cn` | ReachMax ad platform | shown in the pre-roll overlay |
+
+Rule count 69 -> 77.
+
+### Verified on MiTV-AZFP0
+- `vv6.video.qq.com` -> NXDOMAIN; `vv.video.qq.com` -> resolves (feature safe)
+- `pgdt.gtimg.cn`, `v2.reachmax.cn` -> NXDOMAIN
+- Tencent Video cold start: 33 queries / 6 blocked
+- Splash ad creative no longer loads (black placeholder remains, its landing page is
+  `com.tencent.tads.splash.AdLandingPageActivity` — the ad slot itself still exists)
+
 ## [1.0.10] - 2026-12-08
 
 ### Fixed — no filtering on Android 9 TV boxes (MiTV / projectors)
