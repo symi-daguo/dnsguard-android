@@ -1,31 +1,50 @@
 # DNSGuard
 
-一个开源的 Android 局域网 DNS 去广告服务器：**一台闲置安卓手机，就能给全屋设备做 DNS 过滤和国内外分流。**
+一个开源的 Android **局域网 DNS 过滤服务器**：一台闲置安卓手机或电视盒子，就能让全屋设备共用同一套广告 / 追踪过滤与国内外分流。
 
-- 引擎基于 [`AdguardTeam/dnsproxy`](https://github.com/AdguardTeam/dnsproxy)（Apache-2.0），通过 `gomobile bind` 编成 AAR 嵌入 APK，**不依赖任何外部二进制、不依赖 Magisk 模块**。
-- 过滤、分流、统计为本项目自研；UI 为 Kotlin + Jetpack Compose（Material 3）。
-- 双模式：**VPN 模式**（免 root，仅本机）与 **ROOT 模式**（可服务整个局域网）。
+- 引擎基于 [`AdguardTeam/dnsproxy`](https://github.com/AdguardTeam/dnsproxy)（Apache-2.0），通过 `gomobile bind` 编成 AAR 嵌入 APK，**不依赖外部二进制、不依赖 Magisk 模块、不需要 root**。
+- 过滤、分流、统计、备份为本项目自研；UI 为 Kotlin + Jetpack Compose（Material 3）。
+- **一台设备服务一个局域网**：电视不卡就装在电视上，卡就装在同一张网的手机上，全屋设备零安装。
 
-> **状态：v1.1.2。** DNS 引擎与 Agent API 真机验证通过（Go 单测全绿、覆盖安装不丢数据、优酷实测拦截广告 SDK 域名）；开屏跳过为实验性功能，MIUI 上未验证通过，不作为承诺能力。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> **状态：v1.1.2。** 引擎、Agent API、备份恢复、全屋共享均已在真机（MiTV-AZFP0 / Android 9）验证。
+> 详细数据见 [docs/VERIFICATION.md](docs/VERIFICATION.md)，能力边界见下文，**请先读边界再评估**。
+
+## 它能做什么，不能做什么
+
+| 能做 | 做不到 |
+|---|---|
+| 拦截广告 SDK、追踪埋点、恶意域名（约 **9.5 万条**规则） | **视频贴片广告**（腾讯 / 爱奇艺 / 优酷的前贴） |
+| 电视开机广告位、桌面推荐位、应用内广告位背后的请求 | 已缓存在本地的广告素材 |
+| 减少后台预缓存流量、降低隐私上报 | 应用自带 DoH / DoT 时的解析 |
+| 一台设备服务全屋，其他设备零安装 | 页面内元素、App 内置弹窗内容 |
+| 每日自动备份配置，换机一键迁移 | — |
+
+**为什么贴片拦不到**：广告与正片共用同一个域名和连接（服务端注入），DNS 只能看到域名、看不到 URL；
+拦掉那个域名正片也会断。这是 DNS 技术的物理上限，不是实现缺陷。真机抓包、GitHub 专业 Hook 项目、
+OpenWrt 上的 AdGuard Home 三路验证过同一结论，详见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 为什么不是又一个 AdGuard Home 套壳
 
 | | 常见做法 | DNSGuard |
 |---|---|---|
 | 引擎形态 | 下载 AdGuard Home 二进制再 exec | Go 库编进 APK，无 W^X / 执行限制问题 |
-| 许可证 | AdGuard Home 是 GPL-3.0 | 同样是 **GPL-3.0-or-later**：衍生/二次开发必须开源（copyleft），防止闭源套壳 |
-| 国内外分流 | 再叠一个 ChinaDNS-NG 进程 | 用 dnsproxy 的 `CustomUpstreamConfig` 按请求切换上游组，各组独立缓存 |
-| root 用途 | root 跑引擎 + 改防火墙 | **root 只改 nftables**，引擎跑在普通 App 进程 |
+| 许可证 | AdGuard Home 是 GPL-3.0 | 同样是 **GPL-3.0-or-later**：衍生必须开源，防止闭源套壳 |
+| 国内外分流 | 再叠一个 ChinaDNS-NG 进程 | dnsproxy 的 `CustomUpstreamConfig` 按请求切上游组，各组独立缓存 |
+| 全屋共享 | 需要 root 或旁路由 | **免 root**：双监听 `127.0.0.1:5353` + `0.0.0.0:5354` |
+| 运维方式 | 手工改配置 | 内置 **Agent API**：AI 可读日志、诊断、补规则、备份恢复 |
 
 ## 功能
 
-- 规则过滤：hosts 格式、`||domain^`、`@@` 白名单、`$important`；后缀树匹配，命中域名及其全部子域，且不会误伤形似域名。
-- 拦截默认返回 **NXDOMAIN**（让 App 立刻放弃重试），可选 `zero`（0.0.0.0 / ::）。
-- 国内外双上游分流：国外列表优先，其次国内列表，未命中走默认组；支持 DoH / DoT / DoQ / DNSCrypt 上游。
-- 实时查询日志、拦截计数、缓存命中、客户端排行。
-- 规则与分流列表订阅下载。
-- 共存顾问：检测已装代理应用，生成可直接粘贴的 FlClash / mihomo / 代理模块 / OpenWrt 配置。
-- 前台服务 + 开机自启 + 15 秒看门狗。
+- **规则过滤**：hosts 格式、`||domain^`、`@@` 白名单、`$important`；后缀树匹配，命中域名及全部子域，不误伤形似域名。
+- **规则订阅**：默认源 anti-ad + AdGuard DNS filter，合并后约 **94,900 条**，上限 10 万；每日自动刷新一次。
+- **拦截响应**：默认 **NXDOMAIN**（让 App 立刻放弃重试），可选 `zero`。
+- **国内外双上游分流**：国外列表优先、国内其次、未命中走默认组；支持 DoH / DoT / DoQ / DNSCrypt。
+- **全屋共享**：开启后同时监听本机与局域网，路由器指一条 DNS 即全屋生效。
+- **备份恢复**：`/backup` 导出全部配置（含订阅源），`/restore` 一键还原；每日自动备份，保留最近 3 份。
+- **家庭收益汇总**：把"拦了多少次"翻译成可读结论，并明确标注未覆盖范围。
+- **能力层级判定**：自动检测设备是否 root，给出对应的正确建议，不制造虚假预期。
+- **无障碍弹窗清理**（实验性）：点掉带"跳过 / 关闭 / 以后再说"的安全控件；含付费词一律不点。
+- 实时查询日志、拦截计数、缓存命中、客户端排行；前台服务 + 开机自启 + 15 秒看门狗；**引擎异常时自动断开隧道**，不会让全屋断网。
 
 ## 环境要求
 
@@ -40,7 +59,7 @@
 | minSdk | 26 |
 | Go | 1.27.4 |
 | Android NDK | 28.2.13676358 |
-| dnsproxy | v0.86.0 |
+| dnsproxy | **v0.87.1** |
 
 ## 构建
 
@@ -58,29 +77,43 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
 ./gradlew :app:testDebugUnitTest
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`
+产物：`app/build/outputs/apk/debug/app-debug.apk`（AAR 同时编 `arm64-v8a` 与 `armeabi-v7a`，覆盖 32 位电视盒子）。
 
-> **fork 后必做：** Go module 路径当前是占位的 `github.com/symi-daguo/dnsguard-android/engine-go`。
-> 运行 `./scripts/rename-module.sh <你的GitHub用户名>` 一键改成你自己的仓库路径，
-> 并按需修改 `applicationId` / `namespace`。
+> **fork 后必做：** Go module 路径为 `github.com/symi-daguo/dnsguard-android/engine-go`。
+> 运行 `./scripts/rename-module.sh <你的GitHub用户名>` 一键改成自己的仓库路径，并按需修改 `applicationId` / `namespace`。
 
-详见 [docs/BUILD.md](docs/BUILD.md)。
+详见 [docs/BUILD.md](docs/BUILD.md)。CI 在 `master` 上运行（Go vet/test/交叉编译 + Android 单测 + 组装 debug APK）。
 
 ## 使用
 
-### VPN 模式（免 root，仅本机）
-启动后授予 VPN 权限即可。TUN 只路由虚拟 DNS 地址，普通流量不进隧道。
+### 单机模式（免 root，默认）
+授予 VPN 权限即可。TUN 只路由虚拟 DNS 地址，普通流量不进隧道。
 **必须关闭系统「私人 DNS」**，否则 DoT 会绕过过滤。
 
-### ROOT 模式（可服务局域网）
-1. 设备已 root（Magisk / KernelSU / APatch 均可，本项目不需要刷任何模块）。
-2. 在设置里打开 ROOT 模式与「对局域网提供服务」。
+### 全屋共享（免 root，一个局域网只部署一套）
+```bash
+curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" -H "Content-Type: application/json" \
+     -d '{"enabled":true}' http://127.0.0.1:18553/lan
+# 返回 address 形如 192.168.1.50:5354（5353 被系统 mDNS 占用，故用 port+1）
+```
+路由器侧任选一种：dnsmasq 加 `server=<设备IP>#5354`，或 DHCP 直接下发该地址为 DNS。
+**只部署一套**——多套会互相抢 DNS。电视不卡就装电视上，卡就装同一局域网的手机上。
+
+### ROOT 模式（可选，替换系统 DNS）
+1. 设备已 root（Magisk / KernelSU / APatch 均可，**不需要刷任何模块**）。
+2. 设置里打开 ROOT 模式与「对局域网提供服务」。
 3. 引擎监听 `127.0.0.1:5353`，nftables 把 53 端口重定向过去；App 自身 UID 被豁免，避免上游查询回环。
-4. 把路由器 DHCP 下发的 DNS 改成手机的内网 IP，并在路由器上劫持 LAN 的 53 端口，防止设备手动填公共 DNS 绕过。
+4. 路由器 DHCP 下发手机内网 IP，并在路由器劫持 LAN 的 53 端口，防止设备手填公共 DNS 绕过。
 
 ### 与代理软件共存
-Android 同时只允许一个 VPN。装了 FlClash / NekoBox 等代理应用时，请改用 ROOT 模式，或把代理的 DNS 指向 `127.0.0.1:5353`。
-应用内「设置」页会给出可直接粘贴的配置片段，见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)。
+Android 同时只允许一个 VPN。装了 FlClash / NekoBox 等代理应用时，请改用 ROOT 模式，
+或把代理的 DNS 指向 `127.0.0.1:5353`。应用内「设置」页给出可直接粘贴的配置片段，
+见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)。
+
+### 想进一步去掉视频贴片
+DNS 层无法做到。能真去贴片的只有应用层 Hook，**需要 root**（LSPosed + 视频模块），
+或改用可 root 的闲置手机接 HDMI 顶替电视盒子。机型选择、避坑清单与风险说明见
+[docs/AGENT-SKILL.md](docs/AGENT-SKILL.md) 的「三层能力与 root 路径」。
 
 ## 架构
 
@@ -88,9 +121,10 @@ Android 同时只允许一个 VPN。装了 FlClash / NekoBox 等代理应用时�
 Compose UI ──JNI──> Go 引擎 (libgojni.so)
                      ├─ filter   规则解析 + 后缀树
                      ├─ routing  国内/国外判定
-                     ├─ stats    计数 + 环形缓冲 + 客户端聚合
+                     ├─ stats    计数 + 环形缓冲 + 客户端聚合（上限 256）
                      └─ core     dnsproxy.Proxy + RequestHandler
 平台接入：VpnService(TUN)  或  libsu + nftables(53→5353)
+持久化：DataStore(配置/规则) + SharedPreferences(订阅/备份时间) + 每日自动备份(最多 3 份)
 ```
 
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -98,48 +132,50 @@ Compose UI ──JNI──> Go 引擎 (libgojni.so)
 ## Agent API（让 AI 维护它自己）
 
 App 内置一个**只绑 127.0.0.1** 的 HTTP 接口，Token 在「设置」页生成，可随时更换。
-任意 AI Agent 可用它读状态、抓日志、注入规则、备份恢复——形成"日志→分析→注入→持久化"闭环。
+**1.0.12 起默认随 App 启动自动开启**，无需手动找开关。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET | `/health` `/status` `/logs` `/diagnose` | 连通性、运行状态、查询日志、诊断 |
-| GET/POST | `/rules` | 读取/整体替换规则 |
-| POST | `/rules/append` | **追加**规则（不覆盖），Agent 补漏专用 |
-| GET/POST | `/settings` | 模式 / 端口 / 自启 / 局域网服务 |
-| GET/POST | `/config` | 17 项引擎配置（上游/缓存/超时等），写后自动重启引擎 |
-| GET/POST | `/lists` | 国内 / 国外分流列表 |
-| GET/POST | `/backup` `/restore` | 全量导出 / 恢复，升级前后各一次保平安 |
+| GET | `/health` `/status` `/logs` | 连通性、运行状态、查询日志 |
+| GET | `/diagnose` | 三步定位：引擎 / 隧道 / 私有 DNS |
+| GET | **`/report`** | 结构化报告：引擎状态、拦截分类、家庭收益、能力层级、边界说明 |
+| GET | **`/ad-candidates`** | 从日志筛出漏拦广告域名，带 `safeToBlock` 分类 |
+| GET/POST | `/rules` · POST `/rules/append` | 读取 / 整体替换 / **追加**规则（不覆盖） |
+| GET/POST | `/settings` `/config` `/lists` | 模式 / 端口 / 自启 / 局域网 / 17 项引擎配置 / 分流列表 |
+| GET/POST | **`/lan`** | 全屋共享开关与局域网地址、路由侧配置指引 |
+| GET/POST | **`/subscriptions`** · POST **`/subscriptions/fetch`** | 社区规则订阅源读写 / 立即拉取合并 |
+| GET | **`/export/adguard`** | 导出 AdGuard Home / dnsmasq 可用的规则文本（供路由器做全屋放大） |
+| GET/POST | `/backup` `/restore` | 全量导出 / 恢复（含订阅源、引擎配置、局域网设置） |
+| GET | **`/backups`** · **`/backups/{name}`** | 列出 / 下载每日自动备份 |
+| GET/POST | `/splash-skip` | 无障碍弹窗清理开关 |
 
-电脑侧调试：`adb forward tcp:18553 tcp:18553`。完整指南见 [docs/AGENT-SKILL.md](docs/AGENT-SKILL.md)。
+电脑侧调试：`adb forward tcp:18553 tcp:18553`。完整客户版操作手册见 [docs/AGENT-SKILL.md](docs/AGENT-SKILL.md)。
 
-## 能力边界（请先读，避免误解）
+## 资源占用（实测，MiTV-AZFP0 / Android 9 / 2GB）
 
-本项目是 **DNS 层**过滤器。能拦：广告/追踪/恶意**域名**、广告 SDK 上报、局域网共享。
-**拦不到**：与正片共用域名的视频贴片、开屏广告素材、已缓存广告、页面内元素、App 自带 DoH/DoT。
-（1.0.2 增加了实验性无障碍开屏跳过，MIUI 真机未验证通过，不作为承诺能力。）
-这是 DNS 技术的物理上限，不是实现缺陷；真机与 GitHub 专业 Hook 项目双重验证过同一结论，
-详见 [docs/DESIGN.md](docs/DESIGN.md) 的"视频贴片广告技术方案研究"。
+| 指标 | 3 万条规则 | 9.5 万条规则（当前默认） |
+|---|---|---|
+| PSS | 55.3 MB | **98.9 MB** |
+| DNS 延迟 | 7.4 ms | **11.7 ms** |
+| Native Heap | 6.7 MB | 7.0 MB |
+| 崩溃 / ANR / 自身错误日志 | 0 | 0 |
 
-## 下载与构建（为什么本仓库不直接发 APK）
-
-本仓库**不附带预编译 APK**，原因：`app/libs/engine.aar` 是 `gomobile` 产出的二进制，
-入库会带来体积、可重复构建与供应链信任问题（见 `.gitignore`）。克隆后按下面「构建」一节自行生成即可，
-产出与 Releases 一致。如需官方成品，请从 Releases 页下载由 CI 构建、签名的版本（若已发布）。
+查询日志为内存环形缓冲，**不写磁盘**；规则每日最多写一次；自动备份最多 3 份（约 6.5 MB）。
 
 ## 已知限制
 
-- 引擎 AAR 同时编 `arm64-v8a` 与 `armeabi-v7a`（v1.0.7 起），覆盖 32 位 Android TV / 激光电视。
-- 查询日志在内存环形缓冲中，重启不保留。
+- 查询日志与拦截计数在内存中，**重启归零**（配置与规则不丢，见备份机制）。
 - 尚未提供 DoH/DoT **服务端**（上游加密已支持）。
 - VPN 模式只截获明文 DNS，应用自带 DoH 会绕过。
 - ROOT 模式依赖设备自带 `nft`；纯 iptables 设备暂不支持。
-- DNS 层拦不掉与正片同域名的插播广告、已缓存广告。
+- 电视端 Compose Switch 不吃遥控器点击，高级设置需通过 Agent API 或手机端完成。
+- 无障碍弹窗清理为实验性：仅匹配短标签与安全 id，含付费词的控件一律不点。
 
 ## 许可证
 
 **GNU General Public License v3.0 or later（GPL-3.0-or-later）**，全文见 [LICENSE](LICENSE)。
 
-这是一份 **copyleft** 许可：你可以自由使用、修改、分发，但**任何基于本项目的衍生作品
+这是一份 **copyleft** 许可：可以自由使用、修改、分发，但**任何基于本项目的衍生作品
 （包括二次开发、改动后分发）都必须同样以 GPL-3.0 开源**，并保留原作者署名与许可声明。
 不允许闭源套壳。若你的项目无法满足 GPL-3.0（例如必须闭源），请不要使用本代码。
 
