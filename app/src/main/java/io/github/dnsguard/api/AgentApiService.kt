@@ -758,7 +758,11 @@ class AgentApiService : Service() {
         const val ACTION_START = "io.github.dnsguard.api.START"
         const val ACTION_STOP = "io.github.dnsguard.api.STOP"
 
-        fun start(ctx: Context) = ctx.startService(Intent(ctx, AgentApiService::class.java).setAction(ACTION_START))
-        fun stop(ctx: Context) = ctx.startService(Intent(ctx, AgentApiService::class.java).setAction(ACTION_STOP))
+        // Same background-start rule as the other services: plain startService() from the
+        // watchdog would throw on Android 8+.
+        fun start(ctx: Context) = androidx.core.content.ContextCompat.startForegroundService(
+            ctx, Intent(ctx, AgentApiService::class.java).setAction(ACTION_START),
+        )
+        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, AgentApiService::class.java))
     }
 }
