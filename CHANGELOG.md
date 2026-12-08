@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.21] - 2026-12-08
+
+### Rules
+- Added `adsrvr.cn` (The Trade Desk) — observed once during a Tencent Video session and
+  previously unfiltered.
+
+### Diagnostic — why pre-roll survives even when rules fire
+Session capture during a 120s pre-roll (211 queries / 46 blocked) proves the rules work:
+
+| Domain | Times blocked |
+|---|---|
+| vv6.video.qq.com (ad-only CDN) | **4** |
+| pgdt.gtimg.cn (GDT delivery) | **3** |
+| doubleclick.net | **5** |
+| tencent-dtv.m.cn.miaozhen.com | **4** |
+| live*.aiseet.atianqi.com | 24 |
+
+The ad still played. Allowed in the same window: `playproxy.video.qq.com`,
+`v.streaming.qq.com`, `defaultts.tc.qq.com` — Tencent Video **falls back to the feature
+delivery proxy** when the ad CDN is blocked. That is an active anti-blocking design, not a
+rule gap: blocking `playproxy`/`v.streaming` would break normal playback.
+
+Conclusion unchanged: same-origin/fallback pre-roll cannot be removed at the DNS layer.
+
 ## [1.0.20] - 2026-12-08
 
 ### Added — one instance per LAN (whole-home sharing without root)
