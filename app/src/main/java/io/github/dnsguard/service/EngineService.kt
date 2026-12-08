@@ -197,7 +197,8 @@ class EngineService : Service() {
         }
 
         fun stop(context: Context) {
-            context.startService(Intent(context, EngineService::class.java).setAction(ACTION_STOP))
+            // stopService is safe from the background; startService(ACTION_STOP) was not.
+            context.stopService(Intent(context, EngineService::class.java))
         }
     }
 }
