@@ -443,6 +443,49 @@ class AgentApiService : Service() {
                         ).forEach { add(JsonPrimitive(it)) }
                     })
                     val rooted = isRooted()
+                    // Plain-language value summary: what this box actually did for the home.
+                    val cats = java.util.LinkedHashMap<String, Int>()
+                    fun bump(k: String) { cats[k] = (cats[k] ?: 0) + 1 }
+                    for (e in blocked) {
+                        val d = e.domain.lowercase()
+                        when {
+                            d.contains("aiseet") || d.contains("gitv") || d.contains("ptqy") ->
+                                bump("视频平台埋点")
+                            d.contains("pgdt") || d.contains("gdtimg") || d.contains("adsmind") ->
+                                bump("广告投放")
+                            d.contains("miaozhen") || d.contains("doubleclick") ||
+                                d.contains("google-analytics") || d.contains("adsrvr") ->
+                                bump("第三方广告追踪")
+                            d.contains("xiaomi") || d.contains("miui") || d.contains("mi.com") ->
+                                bump("厂商推广与统计")
+                            else -> bump("其他广告/跟踪")
+                        }
+                    }
+                    val lifetime = EngineController.counters()
+                    put("valueSummary", buildJsonObject {
+                        // Lifetime totals since the engine started: a restart clears them, but
+                        // within a session this is what the box actually saved the household.
+                        put("blockedTotal", lifetime.blocked)
+                        put("allowedTotal", lifetime.allowed)
+                        put("blockRatePercent", if (lifetime.total == 0L) 0
+                            else (lifetime.blocked * 100 / lifetime.total).toInt())
+                        put("sampledRecent", recent.size)
+                        put("sampledBlocked", blocked.size)
+                        put("categories", buildJsonObject {
+                            cats.forEach { (k, v) -> put(k, v) }
+                        })
+                        put("plainText",
+                            if (lifetime.blocked == 0L) {
+                                "本次会话暂未拦截。设备或应用可能在用缓存；接入更多设备后统计才完整。"
+                            } else {
+                                "这台设备已为家里挡下 ${lifetime.blocked} 次广告与追踪请求" +
+                                cats.entries.joinToString("、", prefix="（", postfix="）") { "${it.key} ${it.value} 次" } +
+                                "。这些都是电视开机广告、桌面推荐、应用内广告位和隐私上报背后的真实请求。"
+                            })
+                        put("notCovered",
+                            "视频平台的贴片/前贴广告（腾讯/爱奇艺/优酷）与正片同源，DNS 层无法拦截；" +
+                            "这类内容只能靠会员或应用层 Hook（需 root）。")
+                    })
                     put("device", buildJsonObject {
                         put("rooted", rooted)
                         put("capabilityTier", if (rooted) "tier3_possible" else "tier2_max")
