@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.16] - 2026-12-08
+
+### Added — boundary knowledge baked into `/report`
+`/report` now returns `sameOriginAdApps` and a `boundaryNote` so an Agent stops guessing
+at rules when a user reports video pre-roll ads. Measured evidence behind it:
+
+- Tencent Video (com.ktcp.video) cold start produced **75 queries / 16 blocked / 0 Tencent
+  ad domains**. The app resolves via HTTPDNS / cached IPs, so the ad never appears at the
+  DNS layer at all.
+- GitHub sweep (46 repos matching "LSPosed 去广告"): **no maintained module for Tencent
+  Video / iQIYI / Youku TV**; only Bilibili-specific (`bili-hook`, `FuckBiliAds`) and
+  generic frameworks. `video-lsposed` (31 stars, 2026-10) is delisted.
+- LSPatch (rootless Xposed) is technically capable but requires re-signing the target APK;
+  Tencent Video verifies its signature, so login/playback breaks. Not deliverable.
+- Third-party "去广告版" builds are piracy builds (VIP circumvention). Even their own notes
+  admit "创意中插为片源自带，无法拦截".
+
+### Conclusion recorded
+Network-layer filtering (DNS / hosts / Clash / OpenWrt plugins) is structurally unable to
+separate SSAI pre-roll. DNSGuard's value is ad-SDK/tracker coverage, zero-root deployment,
+whole-home sharing and Agent-native diagnosis — not pre-roll removal.
+
 ## [1.0.15] - 2026-12-08
 
 ### Security / dependencies
