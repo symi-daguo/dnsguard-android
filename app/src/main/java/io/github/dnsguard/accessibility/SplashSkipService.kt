@@ -2,20 +2,28 @@ package io.github.dnsguard.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Skips splash ads by tapping the visible "跳过/skip" control, the same mechanism
- * used by GKD's global splash rule. Root is not required.
+ * Dismisses splash ads and promo popups by tapping safe controls, following the same
+ * approach as GKD's global splash rules. No root required.
  *
- * Scope is deliberately narrow: only a small set of text/id patterns are matched,
- * and only inside apps the user opted in via DataStore. No network, no logging of
- * screen content, no data leaves the device.
+ * Scope is deliberately narrow and conservative:
+ * - only apps the user opted in through [Scopes] (which now includes TV package names);
+ * - only short, unambiguous dismiss labels ("跳过", "关闭", "以后再说" ...);
+ * - anything containing purchase wording is skipped so a mis-tap can never subscribe to
+ *   a VIP plan or trigger a payment;
+ * - no screen content is logged or transmitted.
  */
 class SplashSkipService : AccessibilityService() {
+
+    private var lastTapAt = 0L
+
+    /** Set via `setprop log.tag.DNSGuard.SplashSkip VERBOSE` to trace event flow. */
+    private val verboseLog: Boolean
+        get() = Log.isLoggable(TAG, Log.VERBOSE)
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -32,53 +40,61 @@ class SplashSkipService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        val pkg = event.packageName?.toString() ?: ""
-        if (pkg != TARGET && event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        if (pkg != TARGET) return
-        // event.source is the window that fired the event; rootInActiveWindow can still
-        // point at our own app during fast app switches (observed on MIUI).
-        val root = event.source ?: rootInActiveWindow
-        if (root == null) {
-            android.util.Log.w(TAG, "event source null")
+        val pkg = event.packageName?.toString() ?: return
+        // Any opted-in package may raise the event; the list lives in Scopes.
+        if (!Scopes.isEnabled(applicationContext, pkg)) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) return
+
+        // Debounce: the same popup fires many CONTENT_CHANGED events per second.
+        val now = System.currentTimeMillis()
+        if (now - lastTapAt < TAP_COOLDOWN_MS) return
+
+        if (verboseLog) {
+            Log.d(TAG, "event pkg=$pkg type=${event.eventType}")
+        }
+        val root = event.source ?: rootInActiveWindow ?: run {
+            Log.w(TAG, "event source null")
             return
         }
-        if (!Scopes.isEnabled(applicationContext, pkg)) return
-
-        // Walk the whole tree (GKD quickFind does the same); findByText misses some custom views.
-        val target = findSkipNode(root, depth = 0)
+        val target = findDismissNode(root, depth = 0)
         if (target != null && tap(target)) {
-            Log.i(TAG, "skipped splash ad in $pkg")
+            lastTapAt = now
+            Log.i(TAG, "dismissed ad/popup in $pkg")
         }
         root.recycle()
     }
 
-    private fun findSkipNode(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
-        if (depth > 12) return null
-        if (isSplashSkip(node)) return node
+    private fun findDismissNode(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 14) return null
+        if (isDismissControl(node)) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val found = findSkipNode(child, depth + 1)
+            val found = findDismissNode(child, depth + 1)
+            // Android 9 pools AccessibilityNodeInfo; an un-recycled child leaks.
             if (found != null) return found
+            child.recycle()
         }
         return null
     }
 
-    private fun isSplashSkip(node: AccessibilityNodeInfo): Boolean {
-        val text = node.text?.toString()?.trim()?.lowercase() ?: return false
-        if (text.length >= 10) return false
-        val byText = text.contains("跳过") || text.contains("跳過") || text.contains("skip")
-        val id = node.viewIdResourceName?.lowercase().orEmpty()
-        val byId = id.contains("splash_skip") || id.endsWith("skip_btn") || id.contains("tv_skip")
-        return (byText || byId) && node.isVisibleToUser
+    private fun isDismissControl(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        if (DismissRule.isSafeById(node.viewIdResourceName)) return true
+        val label = node.text?.toString() ?: node.contentDescription?.toString()
+        return DismissRule.isSafe(label)
     }
 
     private fun tap(node: AccessibilityNodeInfo): Boolean {
         var cur: AccessibilityNodeInfo? = node
-        // The text view is often not clickable; walk up to the clickable parent (GKD does the same).
+        // The label is often not clickable; walk up to the clickable ancestor (GKD does the same).
         repeat(5) {
             if (cur == null) return false
             if (cur.isEnabled && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-            cur = cur.parent
+            val next = cur.parent
+            if (next !== node) cur.recycle()
+            cur = next
         }
         return false
     }
@@ -87,6 +103,7 @@ class SplashSkipService : AccessibilityService() {
 
     companion object {
         private const val TAG = "DNSGuard.SplashSkip"
-        private const val TARGET = "com.youku.phone"
+        private const val TAP_COOLDOWN_MS = 600L
+
     }
 }
