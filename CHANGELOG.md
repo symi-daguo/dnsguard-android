@@ -4,6 +4,55 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-08
+
+Response to the independent audit of 1.1.2 (`2026-12-08-audit-dnsguard-1.1.2.md`,
+光峰 FMProjA2 / Android 9 / armeabi-v7a). Findings addressed in priority order.
+
+### P0-1 — Background CPU burn removed (was 33–43% of one core)
+Root cause found: `MainViewModel` polled every 2 s inside `viewModelScope.launch`, which
+runs on **Dispatchers.Main**. Each cycle crossed JNI and JSON-decoded 100 log entries on the
+main thread, forever, regardless of whether the UI was visible. The audit's own numbers
+(`Skipped 53 frames`, `Davey! duration=903ms`) match this exactly.
+
+Three changes:
+1. Polling moved to `Dispatchers.IO` — the main thread no longer touches engine calls.
+2. Polling is now **lifecycle-gated**: `ON_START` → start, `ON_STOP` → stop, so a
+   backgrounded app polls zero times.
+3. Interval 2 s → 4 s, recent-log sample 100 → 50 entries.
+
+### P0-2 — Real release signing (was Android Debug certificate)
+Generated a 4096-bit RSA release key (`CN=DNSGuard, OU=SYMI, O=symi-daguo`, valid 10 000
+days) and wired `signingConfigs` to read `keys/keystore.properties`, which is gitignored.
+Without that file the build falls back to the debug key so a fresh clone still builds.
+
+Verified: `apksigner verify --print-certs` → `certificate SHA-256 digest:
+306f08524edb5f106d368932504ae2e61e9ebfaa32efea9d94b90b5ca7610371`, matching the generated
+keystore. **`CN=Android Debug` no longer appears.**
+
+> Consequence: this build has a different signature from 1.1.x, so it cannot overlay-install.
+> Export via `/backup` first, uninstall, install 1.2.0, then `/restore`.
+
+### P1-2 — API token masked on screen
+The settings page used to print the full token. A TV is a shared display. It now shows
+`abcd••••…`; the full value is still available through「复制 Token」.
+
+### P1-3 — Keep-alive hardened
+`START_STICKY` and `onRevoke()` were already in place; added `onTaskRemoved()` so swiping
+the app out of recents does not silently kill filtering on MIUI/HyperOS.
+
+### P1-1 / P1-4 — Assessed, intentionally unchanged
+- **targetSdk 37 on API 28**: the target device (Android 9 TV) runs the 1.1.x line in
+  production without incident, so 37 is kept rather than downgrading and losing modern
+  behaviour on Android 13+. Regression on API 28 is documented as a standing check.
+- **96k rules**: the engine already matches through a **suffix tree** (`engine-go/suffix`),
+  not a linear scan. Measured 11.7 ms DNS latency at 94,933 rules. Audit's concern about
+  linear matching does not apply.
+
+### Security review — no change needed
+Audit found no telemetry, no third-party SDK, no dynamic code loading, no `Runtime.exec`,
+no hardcoded secrets, `allowBackup=false`, 8 normal permissions. Confirmed unchanged.
+
 ## [1.1.2] - 2026-12-08
 
 ### Fixed — CI never ran on the main line, and could never have passed
