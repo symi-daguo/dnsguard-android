@@ -49,26 +49,44 @@ Compose Compiler 与 Serialization 插件仍需显式应用，版本与 Kotlin �
 
 ## 引擎 AAR
 
-`gomobile` 新版要求 `golang.org/x/mobile` 出现在模块依赖图里：
+`gomobile` 新版要求 `golang.org/x/mobile` 出现在模块依赖图里。**第一次**接入时执行一次：
 
 ```bash
 cd engine-go
 go get -tool golang.org/x/mobile/cmd/gobind
-go mod tidy
+```
+
+> **不要执行 `go mod tidy`。** 它会重写模块图，之后 `gomobile bind` 会报
+> `no exported names in the package "."`，而且很难看出因果关系。依赖版本由 `go.mod` 固定，
+> 升级请手动改版本号后 `go mod download`。
+
+日常构建：
+
+```bash
+cd engine-go
 gomobile bind -target=android/arm64 -androidapi 26 -ldflags="-s -w" -o ../app/libs/engine.aar ./mobile
 ```
 
-`scripts/build-engine.sh` 已封装上述步骤。
+`scripts/build-engine.sh` 已封装上述步骤（并默认同时编 32/64 位）。
 
 Go `int` 会被 gomobile 映射为 Java `long`，Kotlin 侧需 `.toInt()` / `.toLong()` 转换。
 
 ## 多架构
 
-默认只编 arm64。要加 armv7：
+默认同时编 `arm64-v8a` 与 `armeabi-v7a`（覆盖 32 位电视盒子 / 激光电视）：
 
 ```bash
-gomobile bind -target=android/arm64,android/arm -androidapi 26 -o ../app/libs/engine.aar ./mobile
+TARGET="android/arm,android/arm64" ./scripts/build-engine.sh
 ```
+
+单独验证某一架构时：
+
+```bash
+gomobile bind -target=android/arm64 -androidapi 26 -o ../app/libs/engine.aar ./mobile
+```
+
+> `gomobile bind` 的多行命令里**不要在续行符后写注释**——注释会截断续行，
+> 命令会变成 `gomobile bind`（无参数），同样报 `no exported names`。
 
 ## 桌面端验证
 
