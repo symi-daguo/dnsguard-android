@@ -81,14 +81,10 @@ class DnsVpnService : VpnService() {
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
         val buf = ByteArray(32767)
-        val upstream = DatagramSocket()
-        if (!protect(upstream)) {
-            Log.e(TAG, "protect() failed")
-            upstream.close()
-            return
-        }
-        upstream.soTimeout = 5000
+        // The tunnel only routes the DNS vaddr, so the engine's own upstream lookups
+        // already bypass it; no UID exemption is needed.
         val engine = InetSocketAddress("127.0.0.1", enginePort)
+        Log.i(TAG, "loop start: engine=$engine (tcp)")
 
         while (running) {
             val n = try {
@@ -111,16 +107,32 @@ class DnsVpnService : VpnService() {
             // buildReply 要读 UDP 源端口（位于 ihl..ihl+7），只传 IP 头会越界
             val header = buf.copyOf(ihl + 8)
             try {
-                upstream.send(DatagramPacket(payload, payload.size, engine))
-                val respBuf = ByteArray(4096)
-                val resp = DatagramPacket(respBuf, respBuf.size)
-                upstream.receive(resp)
-                output.write(buildReply(header, ihl, respBuf, resp.length))
+                // UDP over loopback is unreliable on some Android 9 TV ROMs; the engine
+                // also listens on TCP/5353, so use DNS-over-TCP (2-byte length prefix).
+                val sock = java.net.Socket()
+                sock.connect(engine, 3000)
+                sock.soTimeout = 5000
+                val out = sock.getOutputStream()
+                out.write(byteArrayOf((payload.size shr 8).toByte(), (payload.size and 0xFF).toByte()))
+                out.write(payload)
+                out.flush()
+                val inp = sock.getInputStream()
+                val lenHi = inp.read(); val lenLo = inp.read()
+                if (lenHi < 0 || lenLo < 0) { sock.close(); continue }
+                val rlen = (lenHi shl 8) or lenLo
+                val respBuf = ByteArray(rlen)
+                var off = 0
+                while (off < rlen) {
+                    val r = inp.read(respBuf, off, rlen - off)
+                    if (r < 0) break
+                    off += r
+                }
+                sock.close()
+                if (off == rlen) output.write(buildReply(header, ihl, respBuf, rlen))
             } catch (e: Exception) {
-                Log.d(TAG, "forward failed: ${e.message}")
+                Log.d(TAG, "forward failed: ${e.javaClass.simpleName}: ${e.message} (engine=$engine)")
             }
         }
-        upstream.close()
         try { input.close() } catch (_: Exception) {}
         try { output.close() } catch (_: Exception) {}
     }
