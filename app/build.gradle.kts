@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -13,9 +15,24 @@ android {
         applicationId = "io.github.dnsguard"
         minSdk = 26
         targetSdk = 37
-        versionCode = 202
-        versionName = "1.1.2"
+        versionCode = 210
+        versionName = "1.2.0"
         androidResources.localeFilters += listOf("zh", "en")
+    }
+
+    // Release signing is loaded from keys/keystore.properties, which is gitignored.
+    // Without that file the build falls back to the debug key so anyone can build locally.
+    signingConfigs {
+        create("release") {
+            val propsFile = rootProject.file("keys/keystore.properties")
+            if (propsFile.exists()) {
+                val props = Properties().apply { propsFile.inputStream().use { load(it) } }
+                storeFile = rootProject.file("keys/${props.getProperty("STORE_FILE")}")
+                storePassword = props.getProperty("STOREPASS")
+                keyAlias = props.getProperty("ALIAS")
+                keyPassword = props.getProperty("KEYPASS")
+            }
+        }
     }
 
     buildTypes {
@@ -30,9 +47,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // 交付验证用：复用 debug 签名，与已安装版本同签名可覆盖升级。
-            // 正式上架前请替换为自有 release keystore（见 docs/BUILD.md）。
-            signingConfig = signingConfigs.getByName("debug")
+            // Prefer the real release key when its properties file is present; otherwise fall
+            // back to debug so a fresh clone can still build without any secrets.
+            signingConfig = if (rootProject.file("keys/keystore.properties").exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
