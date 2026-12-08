@@ -55,8 +55,14 @@ class EngineService : Service() {
         val mode = repo.mode.first()
         val port = repo.enginePort.first()
         val serveLan = repo.lanServe.first()
-        val listen = if (mode == RunMode.ROOT && serveLan) "0.0.0.0:$port" else "127.0.0.1:$port"
-        val config = repo.config.first().copy(listen = listOf(listen))
+        // One instance per LAN: with serveLan on, bind all interfaces so every device on
+        // the network can use this box as its DNS server. Works in VPN mode too (no root
+        // needed to serve others; only the local tunnel stays on 127.0.0.1).
+        // 5353 is taken by the system mDNS responder, so LAN sharing uses port+1 and keeps
+        // the loopback listener for the local tunnel. Two listeners, no port conflict.
+        val listen = if (serveLan) listOf("127.0.0.1:$port", "0.0.0.0:${port + 1}")
+                     else listOf("127.0.0.1:$port")
+        val config = repo.config.first().copy(listen = listen)
 
         EngineController.setRules(repo.rulesText.first())
         EngineController.setRoutingLists(repo.cnList.first(), repo.gfwList.first())
@@ -86,8 +92,14 @@ class EngineService : Service() {
             delay(15_000)
             if (!EngineController.isRunning()) {
                 Log.w(TAG, "engine died, restarting")
-                val listen = if (mode == RunMode.ROOT && serveLan) "0.0.0.0:$port" else "127.0.0.1:$port"
-                EngineController.start(repo.config.first().copy(listen = listOf(listen)))
+                // One instance per LAN: with serveLan on, bind all interfaces so every device on
+        // the network can use this box as its DNS server. Works in VPN mode too (no root
+        // needed to serve others; only the local tunnel stays on 127.0.0.1).
+        // 5353 is taken by the system mDNS responder, so LAN sharing uses port+1 and keeps
+        // the loopback listener for the local tunnel. Two listeners, no port conflict.
+        val listen = if (serveLan) listOf("127.0.0.1:$port", "0.0.0.0:${port + 1}")
+                     else listOf("127.0.0.1:$port")
+                EngineController.start(repo.config.first().copy(listen = listen))
                 if (mode == RunMode.ROOT) {
                     RootGateway.applyRedirect(port, serveLan = serveLan, redirectLocal = true)
                 }
