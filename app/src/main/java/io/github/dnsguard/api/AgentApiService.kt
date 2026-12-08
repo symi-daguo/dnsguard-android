@@ -560,32 +560,44 @@ class AgentApiService : Service() {
                 }
             }
 
-            method == "GET" && path == "/backup" -> 200 to buildJsonObject {
-                put("version", appVersion())
-                put("rules", repo.rulesText.first())
-                put("cnList", repo.cnList.first())
-                put("gfwList", repo.gfwList.first())
-                put("config", configJson(repo.config.first()))
-                put("mode", repo.mode.first().name)
-                put("port", repo.enginePort.first())
-                put("autostart", repo.autostart.first())
-                put("lanServe", repo.lanServe.first())
+            // Full configuration snapshot; shared with the daily auto-backup.
+            method == "GET" && path == "/backup" ->
+                200 to io.github.dnsguard.data.BackupManager
+                    .snapshot(applicationContext, repo, appVersion()).toString()
+
+            // List automatic backups (newest first) so an Agent can pull one for safekeeping.
+            method == "GET" && path == "/backups" -> 200 to buildJsonObject {
+                put("maxAutoBackups", io.github.dnsguard.data.BackupManager.MAX_AUTO_BACKUPS)
+                put("lastAutoBackupAt", io.github.dnsguard.data.BackupManager.lastAutoBackupAt(applicationContext))
+                put("files", buildJsonArray {
+                    io.github.dnsguard.data.BackupManager.list(applicationContext).forEach { f ->
+                        add(buildJsonObject {
+                            put("name", f.name)
+                            put("bytes", f.length())
+                        })
+                    }
+                })
             }.toString()
+
+            // Download one backup by name.
+            method == "GET" && path.startsWith("/backups/") -> {
+                val name = path.removePrefix("/backups/")
+                val f = io.github.dnsguard.data.BackupManager.list(applicationContext)
+                    .firstOrNull { it.name == name }
+                if (f == null) 404 to """{"error":"not_found"}""" else 200 to f.readText()
+            }
 
             method == "POST" && path == "/restore" -> runCatching {
                 val o = Json.parseToJsonElement(body) as? JsonObject
                     ?: throw IllegalArgumentException("expected_backup_object")
-                o["rules"]?.jString()?.let { repo.setRules(it); EngineController.setRules(it) }
-                o["cnList"]?.jString()?.let { repo.setCnList(it) }
-                o["gfwList"]?.jString()?.let { repo.setGfwList(it) }
-                o["config"]?.let { repo.setConfig(parseConfig(it)) }
-                o["mode"]?.jString()?.let { repo.setMode(runCatching { io.github.dnsguard.data.RunMode.valueOf(it) }.getOrDefault(io.github.dnsguard.data.RunMode.VPN)) }
-                o["port"]?.jString()?.toIntOrNull()?.let { repo.setEnginePort(it) }
-                o["autostart"]?.jString()?.let { repo.setAutostart(it == "true") }
-                o["lanServe"]?.jString()?.let { repo.setLanServe(it == "true") }
-                val cn = repo.cnList.first(); val gfw = repo.gfwList.first()
-                if (cn.isNotBlank() || gfw.isNotBlank()) EngineController.setRoutingLists(cn, gfw)
-                200 to """{"ok":true}"""
+                val applied = io.github.dnsguard.data.BackupManager.restore(
+                    applicationContext, repo,
+                    org.json.JSONObject(Json.encodeToString(JsonObject.serializer(), o)),
+                )
+                200 to buildJsonObject {
+                    put("ok", true)
+                    put("applied", buildJsonArray { applied.forEach { add(JsonPrimitive(it)) } })
+                }.toString()
             }.getOrElse { 400 to buildJsonObject { put("error", it.message ?: "bad_backup") }.toString() }
 
             else -> 404 to """{"error":"not_found"}"""
