@@ -4,6 +4,43 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-08
+
+First version intended for public use by partners. Focus: **nothing a user configures can
+be lost**, and the app can be handed to someone else as a single file.
+
+### Added — backup / restore, automatic and bounded
+- `GET /backup` — full configuration snapshot: rules, routing lists, engine config
+  (all fields), mode, port, autostart, LAN sharing, and **subscription URLs**
+  (previously lost on reinstall). Tagged `format: dnsguard-backup`, `formatVersion: 1`.
+- `POST /restore` — applies a snapshot and returns which keys were applied.
+  Rules and routing are pushed into the running engine immediately.
+- `GET /backups` — lists automatic backups. `GET /backups/{name}` — downloads one.
+- **Daily automatic backup** inside the engine watchdog, at most once per 24 h, keeping
+  the newest **3** files and deleting the rest. Writes go to a temp file then rename, so an
+  interrupted write cannot leave a half file. Total worst case ~6.5 MB.
+- `BackupManager` centralises the snapshot/restore logic; both the API and the automatic
+  job use it, so the two can no longer disagree.
+
+### Verified end to end on MiTV-AZFP0
+| Step | Result |
+|---|---|
+| Export | 2.1 MB JSON, 13 keys, includes subscriptions |
+| Change LAN sharing off | `enabled=false` |
+| Restore | applied = rules, config, mode, port, autostart, lanServe, subscriptions |
+| After restore | lanServe `true`, rules 94,933, subscriptions 2 |
+| Config round trip | cnUpstreams array, blockMode, ringCapacity, timeoutSeconds all intact |
+| Auto backup | `dnsguard-backup-20261208-135158.json` (2.18 MB) written within 5 s |
+
+### Review notes (ponytail)
+- **No must-fix found.** Path traversal on `/backups/{name}` was checked specifically:
+  the handler resolves the name against `BackupManager.list()`, which only returns files
+  matching `dnsguard-backup-*.json`, so `../` cannot match. Loopback-only + token unchanged.
+- **Known limit, documented not fixed:** `restore` applies fields one at a time; a crash
+  mid-restore can leave a mixed state. Re-running the same restore fixes it. A transaction
+  would need a second DataStore file and is not worth it at this size.
+- Backup files are plain JSON (no secrets are stored in them — no token, no password).
+
 ## [1.0.31] - 2026-12-08
 
 ### Added — `/report.valueSummary`: what this box actually did for the home
