@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.13] - 2026-12-08
+
+### Added — Agent-first telemetry
+- **`GET /report`**: one-shot structured snapshot for Agents (engine/tunnel/rule state,
+  query counts, blocked domains, unblocked ad suspects, playback-only domains, conclusion
+  code). This is the standard channel for an Agent to report a problem back to the developer.
+- **Agent API now starts automatically** (1.0.12): default `enabled=true`, token generated
+  on first run. Loopback-only + token check unchanged. No more hunting a UI toggle on TV.
+
+### Rules (+3, total 80)
+- `m.cn.miaozhen.com`, `miaozhen.com` (Miaozhen ad attribution), `rmonitor.qq.com`.
+  Verified present in a Tencent Video cold start and unrelated to playback.
+
+### Finding — Tencent Video 120s pre-roll cannot be removed by DNS
+Cold-start capture (30 queries, **0 blocked**): the ad stream uses the same P2P/CDN as the
+feature (`apd-*.teg.tencent-cloud.net`, `*.play.aiseet.atianqi.com`), not a separate ad
+domain. Blocking those breaks playback. Recorded as a hard boundary, not a rule gap.
+
 ## [1.0.11] - 2026-12-08
 
 ### Added — Tencent Video (云视听极光) ad domains
