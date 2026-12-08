@@ -18,9 +18,12 @@ fi
 # module graph and makes gomobile's bind step fail with "no exported names".
 
 mkdir -p ../app/libs
+
+# Build both 32-bit (armeabi-v7a) and 64-bit (arm64-v8a): many Android TV / projector
+# boxes (e.g. Appotronics B300/D30 on Android 9) are 32-bit-only.
+# Keep this comment ABOVE the command: a comment inside a line-continuation breaks it,
+# which made `gomobile bind` run with no package argument ("no exported names").
 gomobile bind \
-  # Build both 32-bit (armeabi-v7a) and 64-bit (arm64-v8a): many Android TV /
-# projector boxes (e.g. Appotronics B300/D30 on Android 9) are 32-bit-only.
   -target="${TARGET:-android/arm,android/arm64}" \
   -androidapi "${ANDROID_API:-26}" \
   -ldflags="-s -w" \
