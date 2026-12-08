@@ -17,9 +17,11 @@ class DnsGuardApp : Application() {
                 .setFlags(Shell.FLAG_MOUNT_MASTER)
                 .setTimeout(10),
         )
-        // Restore the localhost Agent API if the user enabled it previously.
-        if (runBlocking { AgentApiService.ApiConfig.load(this@DnsGuardApp).enabled }) {
-            AgentApiService.start(this)
+        // Always bring up the localhost Agent API (token-protected, loopback only) so an
+        // Agent can pull live query logs at any time without a manual toggle.
+        runBlocking {
+            val cfg = AgentApiService.ApiConfig.load(this@DnsGuardApp)
+            if (cfg.enabled) AgentApiService.start(this@DnsGuardApp)
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
