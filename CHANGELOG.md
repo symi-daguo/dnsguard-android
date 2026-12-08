@@ -4,6 +4,54 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.26] - 2026-12-08
+
+### Fixed — splash/popup dismissal never fired on TV
+Root cause: `SplashSkipService` hardcoded `TARGET = "com.youku.phone"`, and `Scopes`
+defaulted `enabled=false`. On the TV box the service connected, then returned on every
+event — silent no-op. Three fixes:
+1. Scope list now includes TV package names (`com.ktcp.video`, `com.gitvdemo.video`,
+   `com.togic.livevideo`) and the phone list was corrected (`com.qianv.qqlive` was wrong,
+   the real one is `com.tencent.qqlive`).
+2. `Scopes.isEnabled` defaults to true — the OS-level accessibility grant is the real
+   permission; requiring a second in-app switch was the actual blocker.
+3. Previously stored package lists are unioned with the defaults, so upgrades pick up the
+   TV names without a reset.
+
+### Changed — rule-driven dismissal, modelled on GKD
+Studied the GKD rule set (5,432 selectors, 1.9 MB) and adopted the same shape in a much
+smaller form: safe-label list + view-id conventions + a purchase guard. Anything containing
+开通/购买/支付/续费/充值/领取/订购 is never tapped, so a mis-tap cannot subscribe or pay.
+
+### Fixed — review findings (ponytail)
+- **Node leak**: `findDismissNode` never recycled child nodes; Android 9 pools
+  `AccessibilityNodeInfo`, so an always-on service leaked steadily. Children and the
+  clickable ancestor are recycled now.
+- **Per-event disk reads**: `Scopes` read SharedPreferences and rebuilt its set on every
+  accessibility event (dozens per second during playback). Results are cached with
+  `@Volatile` and invalidated on write.
+- **Untested safety guard**: the tap decision is money-adjacent, so `DismissRule` was
+  extracted as a pure object with 4 unit tests asserting purchase wording is never safe.
+
+### Verified on MiTV-AZFP0 (Android 9)
+| Item | Result |
+|---|---|
+| Accessibility bound | `Service[label=去广告]` present |
+| Events from Tencent Video TV | `event pkg=com.ktcp.video type=2048/32` |
+| Crashes / ANR | 0 / 0 |
+| PSS | 55.3 MB (down from 57.4 MB after caching) |
+| Engine | running, 29,989 rules, dual listener, errors 0 |
+
+### Research note — why other projects appear to "solve" this
+The working community setups use **three layers**, not one:
+1. hosts/DNS (bindhosts) — ad SDK domains. **This is what DNSGuard already does.**
+2. Runtime hook (Vector/LSPosed) — rewrites `checkNeedPlayMidRollAd` to false.
+   **Requires root**, and that is why pre-roll dies there and not here.
+3. GKD + Shizuku — accessibility rule engine for splash/popup leftovers. **No root.**
+
+Layer 2 is the only one that stops same-origin pre-roll, and it cannot be shipped to
+customers without root. Layer 3 is no-root and is what this release improves.
+
 ## [1.0.22] - 2026-12-08
 
 ### Diagnostic — second capture confirms the fallback path
