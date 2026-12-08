@@ -19,8 +19,8 @@ DNS 去广告是红海，靠"又一个 DNS 过滤器"收不到钱——用户可
 
 1. **引擎编进 APK**：dnsproxy 走 `gomobile bind` 成 AAR，不 exec 外部二进制，
    绕开 Android W^X 限制，单 APK 即可分发（对比 AdGuard Home 需另跑服务）。
-2. **Agent API 16 端点**：AI 可读日志、注入规则、备份恢复。同类项目没有。
-3. **双模式**：VPN（免 root，仅本机）+ ROOT（nftables，服务全屋）。
+2. **Agent API 20 个端点**：AI 可读日志、诊断、补规则、订阅拉取、备份恢复。同类项目没有。
+3. **免 root 全屋共享**：VPN 模式即可双监听（本机 5353 + 局域网 5354），路由器指一条 DNS 全屋生效；ROOT 模式为可选加强（nftables 接管 53 端口）。
 
 ## 三、为什么不闭源
 
