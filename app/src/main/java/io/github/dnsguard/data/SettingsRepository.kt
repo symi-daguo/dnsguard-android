@@ -152,6 +152,10 @@ class SettingsRepository(private val context: Context) {
             ||otheve.beacon.qq.com^
             ||trace.video.qq.com^
             ||reachmax.cn^
+            # 广告监测/归因（实测在腾讯视频冷启动中出现，与播放无关，可安全拦截）
+            ||m.cn.miaozhen.com^
+            ||miaozhen.com^
+            ||rmonitor.qq.com^
         """.trimIndent()
     }
 }
