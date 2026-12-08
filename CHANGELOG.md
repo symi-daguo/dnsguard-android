@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-08
+
+### Fixed — CI never ran on the main line, and could never have passed
+Two separate problems:
+
+1. `ci.yml` triggered on `main` while the repository's default branch is `master`, so no
+   push to the main line ever started a build. The only CI runs came from pull requests.
+2. `scripts/build-engine.sh` had a comment **inside a line continuation**:
+   ```sh
+   gomobile bind \
+     # Build both 32-bit ...        <- comment after the backslash
+     -target=...
+   ```
+   The shell therefore ran `gomobile bind` with **no package argument**, which defaults to
+   `.` and fails with `no exported names in the package "."`. The script had been broken
+   since it was written; local builds used a manual `gomobile bind`, which hid it.
+
+Both fixed: CI now runs on `master` (plus manual dispatch), and the comment sits above the
+command. Verified locally: `./scripts/build-engine.sh` prints `engine.aar written to app/libs/`.
+
+### Repository hygiene
+- **One main line.** The six `dependabot/*` branches and their pull requests were closed
+  and removed; `dependabot.yml` was deleted. Automatic dependency PRs had already broken a
+  build once (a `go mod tidy` style upgrade breaks gomobile bind), so upgrades are manual.
+- `master` is now **protected**: force pushes and deletion are blocked.
+- CI action versions refreshed in the same pass (checkout v7, setup-java v6,
+  setup-android v4, gradle/actions v6, upload-artifact v7).
+
 ## [1.1.1] - 2026-12-08
 
 ### Fixed — restore silently dropped the LAN listener
