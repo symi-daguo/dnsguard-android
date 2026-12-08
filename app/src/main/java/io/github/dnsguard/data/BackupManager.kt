@@ -120,16 +120,34 @@ object BackupManager {
 }
 
 internal object EngineControllerBridge {
-    /** Re-applies rules and routing lists after a restore. */
+    /**
+     * Re-applies the restored configuration to the running engine.
+     *
+     * Rules alone are not enough: a restore can flip `lanServe`, which changes the listener
+     * set. Restarting with the restored (stale) config silently dropped the LAN listener
+     * (observed: lanServe=true but listen=[127.0.0.1:5353] only).
+     */
     suspend fun applyAfterRestore(ctx: Context, repo: SettingsRepository) {
         runCatching {
+            val port = repo.enginePort.first()
+            val serveLan = repo.lanServe.first()
+            val listen = if (serveLan) listOf("127.0.0.1:$port", "0.0.0.0:${port + 1}")
+                         else listOf("127.0.0.1:$port")
+            val cfg = repo.config.first().copy(listen = listen)
+            repo.setConfig(cfg)
+
             val rules = repo.rulesText.first()
-            io.github.dnsguard.engine.EngineController.setRules(rules)
             val cn = repo.cnList.first()
             val gfw = repo.gfwList.first()
-            if (cn.isNotBlank() || gfw.isNotBlank()) {
-                io.github.dnsguard.engine.EngineController.setRoutingLists(cn, gfw)
+
+            val ec = io.github.dnsguard.engine.EngineController
+            if (ec.isRunning()) {
+                // Restart so the listener set matches the restored settings.
+                ec.start(cfg)
             }
+            ec.setRules(rules)
+            if (cn.isNotBlank() || gfw.isNotBlank()) ec.setRoutingLists(cn, gfw)
+            Log.i("DNSGuard.Backup", "restore applied: listen=$listen")
         }
     }
 }
