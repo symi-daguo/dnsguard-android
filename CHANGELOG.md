@@ -4,6 +4,41 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.28 / 1.0.29] - 2026-12-08
+
+### Learned from recent GitHub projects (searched by creation date, not stars)
+- **`lzcm4624/NFGuard`** (2026-12-04): system-wide ad blocker on Linux **NFQUEUE** —
+  iptables OUTPUT feeds DNS/HTTP/HTTPS/DoT/QUIC into a userspace queue, then matches
+  **TLS SNI** without decrypting anything, plus blocks QUIC so traffic falls back to
+  TCP/TLS. Carries ~220k rules. This is a genuinely different layer from ours, but it
+  needs root + iptables, so it cannot be reproduced inside a non-root VpnService.
+- **`xiaobaiba999/Skip-Ad`** (2026-11-15, actively updated): accessibility splash skipper
+  — same layer we now implement; validates the approach.
+- **`SoraGuard`**, **`NekoShield`** (2026-12): on-device DNS/VPN blockers, same layer as us.
+
+The one thing NFGuard does that we could copy without root is its **safety valve**:
+engine trouble must never blackhole the network.
+
+### Changed — rule cap 30k -> 100k
+Default sources carry 95,094 + 12,643 lines; the old 30k cap discarded two thirds.
+Measured after raising it:
+
+| Metric | 30k rules | 94,933 rules | Verdict |
+|---|---|---|---|
+| Apply time | ~38 s | 32 s | fine |
+| PSS | 55.3 MB | **98.9 MB** | acceptable on 2 GB TV boxes |
+| DNS latency | 7.4 ms | **11.7 ms** | +4 ms, unnoticeable for video |
+| Native heap | 6.7 MB | 7.0 MB | flat |
+| False positives | none | none (qq.com resolves) | ok |
+| Engine errors | 0 | 0 | ok |
+
+### Fixed — engine death blackholed the whole device
+Observed in practice: engine stopped (`rules:0`, `running:false`) while the VPN tunnel
+stayed up. Every DNS query entered the tunnel and got no answer — even `www.baidu.com`
+failed, i.e. the device was offline. The tunnel now counts consecutive forward failures
+and tears itself down after 10 (~10 s), so the system falls back to the physical resolver.
+This mirrors NFGuard's `--queue-bypass` philosophy.
+
 ## [1.0.27] - 2026-12-08
 
 ### Added — device capability tier in `/report`
