@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.15] - 2026-12-08
+
+### Security / dependencies
+- **dnsproxy v0.86.0 -> v0.87.1** (released 2026-12-07): fixes a potential panic
+  (GHSA-8xv2-p3c9-j63f), a CachingResolver TOCTOU race, and missing TLS handshake
+  timeouts on DoH upstreams. Also bumps miekg/dns 1.1.73, quic-go 0.65.0, golibs 0.35.22.
+- Breaking change handled: `CacheSizeBytes` is now `datasize.ByteSize`
+  (`github.com/c2h5oh/datasize`).
+
+### Added — unattended rule refresh
+- Subscriptions now refresh themselves at most once per day inside the engine watchdog,
+  on a background dispatcher, guarded by a flag so a slow download cannot stall tunnel
+  recovery. Previously refresh required a manual API call.
+
+### Fixed — unbounded memory in per-client stats
+- `stats.Collector.clients` had no cap. A LAN-facing engine can observe many source
+  addresses, so the map could grow without bound. Now capped at 256 entries with
+  least-recently-seen eviction.
+
+### Resource discipline (hard requirements, measured)
+| Requirement | How it is met | Measured |
+|---|---|---|
+| Never fill the disk | Query log is an in-memory ring buffer only; no file writes | no log files on disk |
+| No repeated disk wear | Rules written once per fetch (daily max); subscriptions in SharedPreferences | <= 1 write/day |
+| No OOM | Rule cap 30,000; log ring cap; client map cap 256 | PSS 57.4 MB, Native Heap 6.9 MB, VmHWM 142 MB |
+| Upgrade keeps data | DataStore + SharedPreferences (no uninstall-clearing) | 29,989 rules + subscription config survived overlay install |
+
 ## [1.0.14] - 2026-12-08
 
 ### Added — community rule subscriptions
