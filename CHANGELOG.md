@@ -4,6 +4,40 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.14] - 2026-12-08
+
+### Added — community rule subscriptions
+Static rules can never keep up with ad SDK churn; a fixed list of 80 entries is the real
+reason coverage felt weak. The app can now pull maintained lists and merge them locally:
+
+- `GET /subscriptions` / `POST /subscriptions` / `POST /subscriptions/fetch`
+- Default sources: `anti-ad.net/easylist.txt`, `adguardteam.github.io/AdGuardSDNSFilter`
+- Merge-only (never deletes user rules), hard cap 30,000 domains
+- Parses AdGuard `||domain^` and hosts formats; skips cosmetic/URL rules
+
+### Measured on MiTV-AZFP0
+| Item | Before | After |
+|---|---|---|
+| Rules | 80 | **29,989** |
+| Fetch time | - | 37.7 s |
+| Engine errors | 0 | 0 |
+| DNS latency | ~7 ms | 7.37 ms (no regression) |
+| False positives | - | none (baidu/qq/zhihu/vv.video.qq.com all resolve) |
+| Ads blocked | 0/5 sampled | 4/5 sampled |
+
+### Research note (2026-12-08)
+Cross-checked against the two leading 2026 open-source efforts:
+- **CleanYourTV** (56.8k*, MIT): explicitly documents that DNS-level filtering
+  "cannot fix YouTube — ads and video come from the same servers".
+- **tsight.io traffic audit (2026)**: SSAI injects ads into the same manifest/connection;
+  domain rules are structurally blind to it, and QUIC bypasses them entirely.
+- **video-lsposed** (v1.1.0, 2026-10): the only method that really removes in-app
+  pre-roll, and it requires **root + LSPosed**.
+
+Conclusion: no non-root, network-level solution can strip same-origin pre-roll.
+DNSGuard's value is breadth (30k rules), zero-root, whole-home sharing and Agent-native
+operation — not pre-roll removal.
+
 ## [1.0.13] - 2026-12-08
 
 ### Added — Agent-first telemetry
