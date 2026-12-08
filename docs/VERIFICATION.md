@@ -1,3 +1,19 @@
+# 验证记录（v1.0.11，2026-12-08）· 腾讯视频（云视听极光 / com.ktcp.video）
+
+| 检查项 | 实测 |
+|---|---|
+| 规则数 | 69 → 77 |
+| `vv6.video.qq.com`（广告视频域） | NXDOMAIN 已拦 |
+| `vv.video.qq.com`（正片 CDN） | 正常解析，未误伤 |
+| `pgdt.gtimg.cn`（广点通） | NXDOMAIN 已拦（原规则只有 `pgdt.ugdtimg.com`） |
+| `v2.reachmax.cn`（ReachMax） | NXDOMAIN 已拦 |
+| 腾讯视频冷启动 | 33 查询 / 6 拦截 / 27 放行 |
+| 开屏广告 | 素材已拦（黑屏），但 `AdLandingPageActivity` 广告位仍在，按 OK 仍会进落地页 |
+
+**关于贴片的诚实说明**：`vv6.video.qq.com` 是社区公认的"广告专用视频域"（正片走 `vv`），
+拦它理论上可让前贴片无素材可播；但腾讯视频 UI 为自绘、adb 无法自动点播，本轮**未完成
+播放实测**，需人工播放确认。若播放异常，回滚 `||vv6.video.qq.com^` 即可。
+
 # 验证记录（v1.0.10，2026-12-08）· 小米盒子 MiTV-AZFP0（Android 9 / armeabi-v7a）
 
 | 检查项 | 实测 |
