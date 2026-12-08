@@ -156,6 +156,7 @@ class SettingsRepository(private val context: Context) {
             ||m.cn.miaozhen.com^
             ||miaozhen.com^
             ||rmonitor.qq.com^
+            ||adsrvr.cn^
         """.trimIndent()
     }
 }
