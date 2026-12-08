@@ -85,6 +85,10 @@ class DnsVpnService : VpnService() {
         // already bypass it; no UID exemption is needed.
         val engine = InetSocketAddress("127.0.0.1", enginePort)
         Log.i(TAG, "loop start: engine=$engine (tcp)")
+        // Safety valve: if the engine is gone, leaving the tunnel up blackholes every DNS
+        // query on the device (observed: engine stopped, tunnel alive -> no resolution at
+        // all). Tear the tunnel down so the system falls back to the physical resolver.
+        var consecutiveFailures = 0
 
         while (running) {
             val n = try {
@@ -129,8 +133,14 @@ class DnsVpnService : VpnService() {
                 }
                 sock.close()
                 if (off == rlen) output.write(buildReply(header, ihl, respBuf, rlen))
+                consecutiveFailures = 0
             } catch (e: Exception) {
                 Log.d(TAG, "forward failed: ${e.javaClass.simpleName}: ${e.message} (engine=$engine)")
+                if (++consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                    Log.w(TAG, "engine unreachable $consecutiveFailures times, tearing down tunnel")
+                    running = false
+                    break
+                }
             }
         }
         try { input.close() } catch (_: Exception) {}
@@ -252,5 +262,7 @@ class DnsVpnService : VpnService() {
         }
 
         fun markStopped() { aliveFlag = false }
+        /** ~10 s of unanswered queries before we give up and restore connectivity. */
+        private const val MAX_CONSECUTIVE_FAILURES = 10
     }
 }
