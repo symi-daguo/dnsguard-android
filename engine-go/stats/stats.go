@@ -43,6 +43,9 @@ type ClientStat struct {
 	LastSeen int64  `json:"lastSeen"`
 }
 
+// maxClients caps the per-client aggregate map so a busy LAN cannot grow it without bound.
+const maxClients = 256
+
 // Collector is safe for concurrent use.
 type Collector struct {
 	mu       sync.Mutex
@@ -105,6 +108,17 @@ func (c *Collector) Record(e Entry) {
 	if e.Client != "" {
 		cl, ok := c.clients[e.Client]
 		if !ok {
+			// Bound the map: a LAN-facing engine can observe many source addresses, and
+			// an unbounded map is a slow memory leak. Evict the least recently seen.
+			if len(c.clients) >= maxClients {
+				oldestKey, oldestSeen := "", int64(1)<<62
+				for k, v := range c.clients {
+					if v.LastSeen < oldestSeen {
+						oldestKey, oldestSeen = k, v.LastSeen
+					}
+				}
+				delete(c.clients, oldestKey)
+			}
 			cl = &ClientStat{Client: e.Client}
 			c.clients[e.Client] = cl
 		}
