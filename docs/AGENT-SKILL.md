@@ -125,6 +125,27 @@ curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/subscriptio
 默认源（anti-ad + AdGuard DNS filter）合并后约 3 万条，实测 DNS 延迟无退化（7.4ms）、
 正常站点零误伤。**这是提升覆盖率最有效的一步，先做这个再考虑逐条加规则。**
 
+## 备份与迁移（客户换机 / 重装前必做）
+
+```bash
+# 导出完整配置（含规则、订阅源、局域网设置）
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup -o dnsguard-backup.json
+
+# 查看自动备份（每天一次，保留最近 3 份）
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backups
+
+# 下载某份自动备份
+curl -s -H "X-DNSGuard-Token: $TOKEN" \
+     http://127.0.0.1:18553/backups/dnsguard-backup-20261208-135158.json -o bk.json
+
+# 恢复（返回 applied 列表，确认每项都回来了）
+curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" -H "Content-Type: application/json" \
+     --data-binary @dnsguard-backup.json http://127.0.0.1:18553/restore
+```
+
+**迁移到新设备**：旧机 `/backup` → 新机装同版本 → `/restore`。规则、订阅源、局域网设置全部跟随。
+备份文件是明文 JSON，**不含 Token 和密码**，但含自定义规则，外发前注意。
+
 ## 三层能力与 root 路径（客户问"到底能不能去广告"时按这个答）
 
 去广告能力分三层，**只有第二层能去同源贴片**：
