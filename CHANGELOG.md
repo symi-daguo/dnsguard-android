@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.22] - 2026-12-08
+
+### Diagnostic — second capture confirms the fallback path
+Session #2 during a 120s pre-roll (132 queries / 24 blocked). `vv6.video.qq.com` did **not
+even appear**: Tencent Video goes straight to the feature proxy.
+
+Blocked and working: `pgdt.gtimg.cn` ×4, `tencent-dtv.m.cn.miaozhen.com` ×4,
+`rmonitor.qq.com` ×2, `live*.aiseet.atianqi.com` ×12, `dp3.play.aiseet.atianqi.com` ×2.
+
+Allowed in the same window (the actual ad payload path):
+`playproxy.video.qq.com`, `apd-vodp2pnat/pcdnvodstat.teg.tencent-cloud.net`.
+
+### Added
+- `/report` now returns `evidenceNote` carrying this measured proof, so an Agent answers
+  "why is it still playing" with data instead of re-testing rules.
+- Rule `||h.trace.qq.com^` (Tencent tracking, seen in session #2).
+
 ## [1.0.21] - 2026-12-08
 
 ### Rules
