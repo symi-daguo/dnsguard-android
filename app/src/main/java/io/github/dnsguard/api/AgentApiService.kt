@@ -442,6 +442,17 @@ class AgentApiService : Service() {
                             "com.qiyi.video (爱奇艺手机版)",
                         ).forEach { add(JsonPrimitive(it)) }
                     })
+                    val rooted = isRooted()
+                    put("device", buildJsonObject {
+                        put("rooted", rooted)
+                        put("capabilityTier", if (rooted) "tier3_possible" else "tier2_max")
+                        put("note", if (rooted) {
+                            "设备已 root：可再装 LSPosed + 视频模块以拦截同源贴片（第二层）。"
+                        } else {
+                            "未 root：最多做到 DNS(第一层) + 无障碍弹窗(第三层)，贴片无法拦截。" +
+                            "如需去贴片，需 root 设备或改用可 root 的闲置手机接入电视。"
+                        })
+                    })
                     put("boundaryNote",
                         "上述 App 的贴片/前贴广告与正片同域传输（SSAI），DNS、hosts、Clash 规则、" +
                         "OpenWrt 插件等网络层手段一律无法区分；无障碍也无法点击（无跳过按钮）。" +
@@ -639,6 +650,12 @@ class AgentApiService : Service() {
         put("timeoutSeconds", cfg.timeoutSeconds)
         put("ringCapacity", cfg.ringCapacity)
     }
+
+    /** Cheap root probe: presence of a su binary is enough to pick the right advice. */
+    private fun isRooted(): Boolean = runCatching {
+        listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su")
+            .any { java.io.File(it).exists() }
+    }.getOrDefault(false)
 
     /** First non-loopback IPv4 address, for LAN sharing hints. */
     private fun localIpv4(): String? = runCatching {
