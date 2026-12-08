@@ -168,6 +168,16 @@ class EngineService : Service() {
         EngineController.stop()
     }
 
+    /**
+     * Swiping the app out of recents must not kill filtering. START_STICKY covers plain
+     * process death; this covers the "user removed the task" path, where some OEM builds
+     * (MIUI/HyperOS) would otherwise let the tunnel die silently.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Log.i(TAG, "task removed, keeping engine alive")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         shutdown()
         super.onDestroy()
