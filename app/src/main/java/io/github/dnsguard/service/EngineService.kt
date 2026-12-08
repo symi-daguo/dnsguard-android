@@ -38,6 +38,9 @@ class EngineService : Service() {
     @Volatile
     private var subsRefreshRunning = false
 
+    @Volatile
+    private var backupRunning = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -109,6 +112,19 @@ class EngineService : Service() {
             if (mode == RunMode.VPN && !DnsVpnService.isAlive()) {
                 Log.w(TAG, "vpn tunnel lost, re-establishing")
                 DnsVpnService.start(applicationContext, port)
+            }
+            // Daily configuration backup, bounded to MAX_AUTO_BACKUPS files so storage
+            // cannot grow without limit.
+            if (!backupRunning && io.github.dnsguard.data.BackupManager.isDue(applicationContext)) {
+                backupRunning = true
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val v = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+                        io.github.dnsguard.data.BackupManager
+                            .autoBackupIfDue(applicationContext, repo, v)
+                    }.onFailure { Log.w(TAG, "auto backup error", it) }
+                    backupRunning = false
+                }
             }
             // Refresh community lists at most once a day. Runs off the watchdog thread so a
             // slow download never stalls tunnel recovery.
