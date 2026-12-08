@@ -16,6 +16,7 @@ adb 转发后的电脑）开放一个仅绑定 127.0.0.1 的 HTTP API。你只�
 - 地址：`http://127.0.0.1:18553`（若电脑侧调用，先执行
   `adb forward tcp:18553 tcp:18553`）
 - Token：`<从 App 设置页复制>`（用户可随时更换，旧 Token 立即失效）
+- **API 默认随 App 启动自动开启**（1.0.12 起），无需用户手动找开关；仅监听 127.0.0.1，Token 校验
 - 所有请求必须带请求头：`X-DNSGuard-Token: <token>`
 
 Token 不会出现在代码或日志里。若收到 401，说明 Token 错误或已被更换，
@@ -65,6 +66,7 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-b
 | POST | `/rules` | 用请求体（纯文本）整体替换规则，返回 `{"applied":N}` |
 | GET | `/diagnose` | 给出结构化诊断与建议（含无障碍服务真实状态） |
 | GET | `/ad-candidates` | 从日志筛出漏拦广告域名，带 safeToBlock 分类（Agent 补规则入口） |
+| GET | `/report` | 一键结构化报告：引擎/隧道/规则数、查询统计、已拦域名、未拦广告嫌疑、播放域名、结论。**Agent 反馈问题的标准入口** |
 | GET/POST | `/settings` | 读写 模式/端口/自启/局域网服务 |
 | GET/POST | `/config` | 读写 17 项引擎配置（上游/缓存/超时/EDNS 等），写入后引擎在跑则自动重启 |
 | GET/POST | `/lists` | 读写 国内/国外分流列表，写入即应用到引擎 |
@@ -86,6 +88,17 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-b
 2. 整理成 `||domain^` 每行一条，`POST /rules/append` 注入。
 3. `GET /status` 确认 applied 增加；`GET /backup` 留一份快照。
 4. 规则写 DataStore（`dnsguard_settings.preferences_pb`），覆盖安装/OTA 不丢；只有卸载才清除。
+
+## 把问题反馈给研发（Agent 的标准动作）
+
+用户说"还是有广告"时，先 `GET /report`，把返回的 JSON 连同下面三项一起反馈：
+
+1. `conclusion`：`engine_down` / `no_blocks_this_session` / `filtering_active`
+2. `unblockedAdSuspects`：本次会话中未拦的广告嫌疑域名（研发据此补规则）
+3. `playbackDomains`：与正片同源的播放域名（**这些不能拦，拦了会断播**）
+
+`/report` 里 `blockedDomains` 为空且 `unblockedAdSuspects` 也为空时，通常说明**广告走的是
+自家 CDN/P2P（同域）**，属于 DNS 层物理边界，不是规则缺失——此时不要继续加规则。
 
 ## 「完全没效果」三步定位（Agent 必做的第一步，比改规则重要）
 
