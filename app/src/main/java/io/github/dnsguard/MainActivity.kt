@@ -62,6 +62,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -161,9 +162,29 @@ class MainActivity : ComponentActivity() {
 
 private data class TabItem(val title: String, val icon: ImageVector, val index: Int)
 
+/** Shows only the first 4 characters; enough to recognise a token, useless to a bystander. */
+private fun maskToken(token: String): String =
+    if (token.length <= 4) "••••" else token.take(4) + "•".repeat(20)
+
 @Composable
 private fun App(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+
+    // Poll only while the UI is visible. Without this the status loop kept crossing JNI and
+    // decoding log JSON every couple of seconds in the background, costing ~40% of one core
+    // on TV hardware and causing dropped frames during playback.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> vm.startPolling()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> vm.stopPolling()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var tab by remember { mutableIntStateOf(0) }
     val startFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { startFocus.requestFocus() } }
@@ -725,9 +746,12 @@ private fun Settings(state: UiState, vm: MainViewModel) {
             val c = AgentApiService.ApiConfig.load(ctx)
             apiEnabled = c.enabled; apiToken = c.token; apiPort = c.port
         }
+        // The token is masked on screen: a TV is a shared display, and the settings page is
+        // often visible to whoever walks past. "复制 Token" still puts the real value on the
+        // clipboard when it is actually needed.
         InfoCard(
             "AI 调试接口",
-            if (apiEnabled) "已开启 · 127.0.0.1:$apiPort\nToken: $apiToken"
+            if (apiEnabled) "已开启 · 127.0.0.1:$apiPort\nToken: ${maskToken(apiToken)}（如需完整值请用「复制 Token」）"
             else "未开启 · 开启后供本机 AI Agent 调用，导出日志与补齐规则",
         )
         Row(
