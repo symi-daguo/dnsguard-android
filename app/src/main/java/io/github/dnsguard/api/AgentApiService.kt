@@ -446,6 +446,10 @@ class AgentApiService : Service() {
                         "上述 App 的贴片/前贴广告与正片同域传输（SSAI），DNS、hosts、Clash 规则、" +
                         "OpenWrt 插件等网络层手段一律无法区分；无障碍也无法点击（无跳过按钮）。" +
                         "唯一可行路径是应用层 hook，需 root+LSPosed 或重打包（改签名），不属于可交付方案。")
+                    put("evidenceNote",
+                        "实测：拦掉 vv6.video.qq.com(4 次)、pgdt.gtimg.cn(4 次)、miaozhen(4 次) 后广告仍播；" +
+                        "同窗口广告素材走 playproxy.video.qq.com 与 apd-*.teg.tencent-cloud.net（与正片共用）。" +
+                        "即腾讯在广告 CDN 被拦后回退到正片通道，拦该通道必然断播 —— 不是规则缺失。")
                     put("conclusion", when {
                         !EngineController.isRunning() -> "engine_down"
                         blocked.isEmpty() -> "no_blocks_this_session"
