@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/AdguardTeam/dnsproxy v0.87.1
 	github.com/c2h5oh/datasize v0.0.0-20231215233829-aa82cc1e6500
-	github.com/miekg/dns v1.1.73
+	github.com/miekg/dns v1.1.74
 )
 
 require (
