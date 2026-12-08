@@ -42,9 +42,26 @@ class DnsVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Must be foreground within 5 s of startForegroundService(), otherwise the system
+        // throws ANR. The tunnel itself is started right after.
+        promoteToForeground()
         enginePort = intent?.getIntExtra(EXTRA_PORT, 5353) ?: 5353
         startTun()
         return START_STICKY
+    }
+
+    private fun promoteToForeground() {
+        val notification = androidx.core.app.NotificationCompat
+            .Builder(this, io.github.dnsguard.DnsGuardApp.CHANNEL_ID)
+            .setContentTitle(getString(io.github.dnsguard.R.string.app_name))
+            .setContentText("DNS 过滤运行中")
+            .setSmallIcon(io.github.dnsguard.R.drawable.ic_launcher)
+            .setOngoing(true)
+            .build()
+        val type = if (android.os.Build.VERSION.SDK_INT >= 34) {
+            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else 0
+        androidx.core.app.ServiceCompat.startForeground(this, NOTIF_ID, notification, type)
     }
 
     private fun startTun() {
@@ -248,8 +265,14 @@ class DnsVpnService : VpnService() {
 
         fun isAlive(): Boolean = aliveFlag
 
+        /**
+         * Started with startForegroundService: the watchdog may restart the tunnel while the
+         * app is in the background, and plain startService() throws
+         * BackgroundServiceStartNotAllowedException on Android 8+ (this was the crash).
+         */
         fun start(context: Context, port: Int) {
-            context.startService(
+            androidx.core.content.ContextCompat.startForegroundService(
+                context,
                 Intent(context, DnsVpnService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(EXTRA_PORT, port),
@@ -258,8 +281,11 @@ class DnsVpnService : VpnService() {
 
         fun stop(context: Context) {
             aliveFlag = false
-            context.startService(Intent(context, DnsVpnService::class.java).setAction(ACTION_STOP))
+            // stopService needs no start, so it is safe from any lifecycle state.
+            context.stopService(Intent(context, DnsVpnService::class.java))
         }
+
+        private const val NOTIF_ID = 2
 
         fun markStopped() { aliveFlag = false }
         /** ~10 s of unanswered queries before we give up and restore connectivity. */
