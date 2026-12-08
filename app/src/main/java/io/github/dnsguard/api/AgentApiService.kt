@@ -290,6 +290,42 @@ class AgentApiService : Service() {
                 200 to buildJsonObject { put("cn", c.cn); put("gfw", c.gfw) }.toString()
             } ?: (400 to """{"error":"expected_json_object"}""")
 
+            // ---- Community rule subscriptions ----
+            method == "GET" && path == "/subscriptions" -> 200 to buildJsonObject {
+                put("urls", buildJsonArray {
+                    io.github.dnsguard.data.RuleSubscriptions.urls(applicationContext)
+                        .forEach { add(JsonPrimitive(it)) }
+                })
+                put("lastResult", io.github.dnsguard.data.RuleSubscriptions.lastResult(applicationContext))
+                put("ruleCount", EngineController.ruleCount())
+            }.toString()
+
+            method == "POST" && path == "/subscriptions" -> (Json.parseToJsonElement(body) as? JsonObject)?.let { o ->
+                (o["urls"] as? kotlinx.serialization.json.JsonArray)
+                    ?.map { it.jString() }?.let {
+                        io.github.dnsguard.data.RuleSubscriptions.setUrls(applicationContext, it)
+                    }
+                200 to """{"ok":true}"""
+            } ?: (400 to """{"error":"expected_json_object"}""")
+
+            method == "POST" && path == "/subscriptions/fetch" -> {
+                val repo = io.github.dnsguard.data.SettingsRepository(applicationContext)
+                val current = repo.rulesText.first()
+                val (merged, summary) = io.github.dnsguard.data.RuleSubscriptions
+                    .fetchAndMerge(applicationContext, current)
+                repo.setRules(merged)
+                val applied = EngineController.setRules(merged)
+                if (EngineController.isRunning()) {
+                    val cfg = repo.config.first()
+                    EngineController.start(cfg)
+                }
+                200 to buildJsonObject {
+                    put("summary", summary)
+                    put("applied", applied)
+                    put("total", EngineController.ruleCount())
+                }.toString()
+            }
+
             // One-shot structured report for Agents to relay back to the developer.
             method == "GET" && path == "/report" -> {
                 val recent = EngineController.recent(300)
