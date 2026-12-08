@@ -290,6 +290,26 @@ class AgentApiService : Service() {
                 200 to buildJsonObject { put("cn", c.cn); put("gfw", c.gfw) }.toString()
             } ?: (400 to """{"error":"expected_json_object"}""")
 
+            // Export rules in AdGuard Home / dnsmasq-friendly form so a router can act as
+            // a whole-home amplifier for the same list this device uses.
+            method == "GET" && path == "/export/adguard" -> {
+                val repo = io.github.dnsguard.data.SettingsRepository(applicationContext)
+                val rules = repo.rulesText.first()
+                val count = rules.lineSequence().count { it.trim().isNotEmpty() }
+                val header = buildString {
+                    append("# DNSGuard rule export\n")
+                    append("# rules: ").append(count).append('\n')
+                    append("# usage: AdGuard Home -> Filters -> Custom filtering rules (paste)\n")
+                    append("#        or dnsmasq: save as /etc/dnsmasq.d/dnsguard.conf with address=/domain/0.0.0.0\n")
+                    append("# note: same-origin SSAI pre-roll (Tencent Video/iQIYI/Youku) cannot be\n")
+                    append("#       filtered at DNS level; this list covers ad SDKs and trackers only.\n")
+                }
+                val body = rules.lineSequence()
+                    .filter { it.trim().isNotEmpty() }
+                    .joinToString("\n")
+                200 to (header + body)
+            }
+
             // ---- Community rule subscriptions ----
             method == "GET" && path == "/subscriptions" -> 200 to buildJsonObject {
                 put("urls", buildJsonArray {
