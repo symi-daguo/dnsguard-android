@@ -91,6 +91,28 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/backup > dnsguard-b
 3. `GET /status` 确认 applied 增加；`GET /backup` 留一份快照。
 4. 规则写 DataStore（`dnsguard_settings.preferences_pb`），覆盖安装/OTA 不丢；只有卸载才清除。
 
+## 全屋部署（一个局域网一套，不要重复部署）
+
+用户问"能不能全家都能用 / 电视也要去广告"时：
+
+```bash
+# 1) 开启局域网共享（VPN 模式即可，无需 root）
+curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" -H "Content-Type: application/json" \
+     -d '{"enabled":true}' http://127.0.0.1:18553/lan
+
+# 2) 取局域网地址与指引
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/lan
+```
+
+返回 `address` 形如 `192.168.1.50:5354`（5353 被系统 mDNS 占用，故用 port+1）。
+
+**路由器侧**（任选一种）：
+- dnsmasq（OpenWrt/iKuai）：`uci add_list dhcp.@dnsmasq[0].server='192.168.1.50#5354'`
+- 或在 DHCP 里把下发 DNS 改成该地址，全屋设备自动生效
+
+**部署位置选择**：电视/盒子不卡就装在那里（离设备近）；卡就装同一局域网的手机上。
+**只部署一套**——多套会互相抢 DNS，反而更慢。
+
 ## 覆盖率不够时（Agent 首选动作，优先于手写规则）
 
 用户抱怨"很多广告没拦住"时，先拉社区规则，再谈手写：
