@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.27] - 2026-12-08
+
+### Added — device capability tier in `/report`
+`/report` now probes for a `su` binary and returns:
+
+- `device.rooted` — whether this device has root
+- `device.capabilityTier` — `tier3_possible` (rooted) or `tier2_max` (not rooted)
+- `device.note` — the correct advice for that tier
+
+An Agent can now answer "can this actually remove pre-roll?" with the device's real state
+instead of a generic answer.
+
+### Documented — the two real paths for pre-roll
+- **Path A**: a streaming membership (~200 CNY/yr) — legal, cheapest, zero risk.
+- **Path B**: a rootable spare phone used *as* the TV box — flash KernelSU/Magisk, install
+  LSPosed + a video module, HDMI to the TV. This is the only self-hosted way to actually
+  remove same-origin pre-roll.
+- TV boxes themselves (MiTV etc.) cannot be bootloader-unlocked, so no software running on
+  another device can fix the app installed inside them.
+
+Recommended 2026 models (checked 2026-12): Redmi K40/K40 Gaming (Snapdragon 870, ~800-1200
+CNY used, full KernelSU/Magisk support), OnePlus 8T/11, Pixel 6/6A/7, Redmi 10X 5G.
+Avoid: Xiaomi/HyperOS launch devices, vivo/iQOO, Honor, new OPPO/realme, Samsung (Knox fuse).
+
 ## [1.0.26] - 2026-12-08
 
 ### Fixed — splash/popup dismissal never fired on TV
