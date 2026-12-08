@@ -2,6 +2,13 @@
 
 感谢关注 DNSGuard。
 
+## 分支与提交
+
+- 仓库只有一条主线 **`master`**，已开启保护（禁止强推、禁止删除）。请在 fork 或临时分支上开发，通过 PR 合入。
+- 依赖升级**手动进行**：Dependabot 已关闭（自动升级曾破坏 gomobile 的 bind 步骤）。
+- 提交前请确保 `./gradlew :app:testDebugUnitTest` 与 `(cd engine-go && go test ./...)` 通过；
+  CI 会在 `master` 与 PR 上跑同样的检查。
+
 ## 开始之前
 
 - 项目已发布 1.0.0，但仍在演进。较大的改动请先开 issue 讨论。
