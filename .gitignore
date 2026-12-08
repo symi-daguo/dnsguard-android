@@ -23,3 +23,9 @@ engine-go/enginecli
 
 # Logs
 *.log
+
+# Release keystore — never commit
+keys/
+*.jks
+*.keystore
+keystore.properties
