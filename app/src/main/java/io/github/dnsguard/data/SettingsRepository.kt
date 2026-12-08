@@ -142,6 +142,16 @@ class SettingsRepository(private val context: Context) {
             # *.inter.ptqy.gitv.tv（与正片同域）无法拦，禁止加整域规则。
             ||afdback.ptqy.gitv.tv^
             ||api-lequ.ptqy.gitv.tv^
+            # 腾讯视频 TV（云视听极光）：社区规则 2026 核对。vv6 是广告专用视频域，
+            # 正片走 vv.video.qq.com（务必保留，不可拦）。
+            ||vv6.video.qq.com^
+            ||pgdt.gtimg.cn^
+            ||adsmind.gdtimg.com^
+            ||info4.video.qq.com^
+            ||info6.video.qq.com^
+            ||otheve.beacon.qq.com^
+            ||trace.video.qq.com^
+            ||reachmax.cn^
         """.trimIndent()
     }
 }
