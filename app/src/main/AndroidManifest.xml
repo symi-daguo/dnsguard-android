@@ -80,7 +80,14 @@
         <service
             android:name=".vpn.DnsVpnService"
             android:exported="false"
+            android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
+            <!-- Required: startForeground(SPECIAL_USE) throws IllegalArgumentException
+                 ("not a subset of foregroundServiceType attribute") when this attribute is
+                 missing, which crashed the tunnel on Android 17. -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="DNS filtering tunnel that routes device DNS queries to the local engine" />
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
