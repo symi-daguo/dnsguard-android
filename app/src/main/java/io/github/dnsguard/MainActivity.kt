@@ -701,7 +701,7 @@ private fun Settings(state: UiState, vm: MainViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Ds.SpMd),
     ) {
-        InfoCard("运行模式", if (state.mode == RunMode.ROOT) "ROOT 模式 · 可服务局域网" else "VPN 模式 · 仅本机")
+        InfoCard("运行模式", if (state.mode == RunMode.ROOT) "ROOT 模式 · 可服务局域网" else "VPN 模式 · 可开全屋共享")
         Row(
             modifier = Modifier.fillMaxWidth().glassCard(shape = RoundedCornerShape(Ds.RadiusM)).padding(Ds.SpMd),
             verticalAlignment = Alignment.CenterVertically,
