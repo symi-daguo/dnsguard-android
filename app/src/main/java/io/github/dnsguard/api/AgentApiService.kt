@@ -38,6 +38,9 @@ import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.Base64
 
+/** Rows returned by /clients; the UI shows fewer. */
+private const val MAX_CLIENT_ROWS = 20
+
 /**
  * Local-only HTTP API for AI agents: health, status, log export, rule read/write.
  * Binds exclusively to 127.0.0.1 - never exposed on the network.
@@ -334,6 +337,43 @@ class AgentApiService : Service() {
                     put("restartRequired", true)
                 }.toString()
             } ?: (400 to """{"error":"expected_json_object"}""")
+
+            // Who is talking, ranked by DNS activity.
+            //
+            // IMPORTANT: this is DNS query volume, not bandwidth. A DNS layer cannot see
+            // byte counts of the actual video/download traffic, so "busiest client" here
+            // means "resolves the most names" - which correlates well with heavy use
+            // (streaming, downloads, many apps) but is not a traffic meter.
+            method == "GET" && path == "/clients" -> {
+                val list = EngineController.clients()
+                val totalQueries = list.sumOf { it.queries }.coerceAtLeast(1L)
+                val nowMs = System.currentTimeMillis()
+                val activeWindowMs = 60_000L
+                val activeCount = list.count { nowMs - it.lastSeen < activeWindowMs }
+                200 to buildJsonObject {
+                    put("total", list.size)
+                    put("activeLast60s", activeCount)
+                    put("totalQueries", totalQueries)
+                    put("clients", buildJsonArray {
+                        list.take(MAX_CLIENT_ROWS).forEach { c ->
+                            add(buildJsonObject {
+                                put("ip", c.client)
+                                put("queries", c.queries)
+                                put("blocked", c.blocked)
+                                put("sharePercent", (c.queries * 100 / totalQueries).toInt())
+                                put("lastSeen", c.lastSeen)
+                                put("idleSeconds",
+                                    ((nowMs - c.lastSeen).coerceAtLeast(0) / 1000).toInt())
+                                put("active", nowMs - c.lastSeen < activeWindowMs)
+                            })
+                        }
+                    })
+                    put("rankingBasis", "按 DNS 查询数降序；不等同于带宽占用")
+                    put("howToUse",
+                        "抢购/游戏卡顿时先看这里：某台设备查询数与占比明显高于平时，" +
+                        "通常意味着它在下载或刷流媒体，占走了带宽。停掉它再试。")
+                }.toString()
+            }
 
             // Export rules in AdGuard Home / dnsmasq-friendly form so a router can act as
             // a whole-home amplifier for the same list this device uses.
