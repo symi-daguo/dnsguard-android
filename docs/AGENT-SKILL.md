@@ -125,6 +125,20 @@ curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/subscriptio
 默认源（anti-ad + AdGuard DNS filter）合并后约 3 万条，实测 DNS 延迟无退化（7.4ms）、
 正常站点零误伤。**这是提升覆盖率最有效的一步，先做这个再考虑逐条加规则。**
 
+## 排查谁在占带宽（客户说卡顿时先看这个）
+
+```bash
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/clients
+```
+
+返回按 DNS 查询量降序的客户端列表，含 `queries` / `blocked` / `sharePercent` / `active`。
+
+**怎么读**：某台设备的 `sharePercent` 平时 10% 突然涨到 60%，且 `active=true`，基本可以断定它在下载或刷流媒体，抢走了上行带宽。让客户先停掉它再试。
+
+**边界**：这是 DNS 查询活跃度，不是带宽计量。DNS 层看不到视频和下载的字节数。但查询量暴涨与重度使用高度相关，作为定位手段够用。
+
+**若满载时延迟仍然高**（空闲正常、一压就飙），那是 bufferbloat，需网关侧 CAKE/SQM，DNS 层无能为力。可用 waveform.com/tools/bufferbloat 验证。
+
 ## 备份与迁移（客户换机 / 重装前必做）
 
 ```bash
