@@ -4,6 +4,36 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-09
+
+### Added — `/clients`: who is talking, ranked by DNS activity
+Answering a real question: which device is eating the link when a flash sale stutters.
+
+`GET /clients` returns per-client aggregates sorted by query volume:
+
+```json
+{
+  "total": 12, "activeLast60s": 5, "totalQueries": 4820,
+  "clients": [
+    {"ip":"192.168.2.54","queries":2130,"blocked":480,
+     "sharePercent":44,"lastSeen":1764500000000,"idleSeconds":12,"active":true}
+  ],
+  "rankingBasis": "按 DNS 查询数降序；不等同于带宽占用"
+}
+```
+
+The dashboard now shows the top 6 with a percentage column instead of 3 bare rows.
+
+### Honestly scoped — this is activity, not bandwidth
+A DNS layer only sees name lookups. It cannot count the bytes of video or download traffic,
+so this is **not** a traffic meter. What it does give is a reliable signal: a device whose
+query volume and share jump well above its normal level is almost always downloading or
+streaming - which is exactly what starves the link during a flash sale. The UI title says so
+("按 DNS 查询量；非带宽") and the payload carries `rankingBasis`.
+
+This complements the bufferbloat finding: DNSGuard cannot lower RTT (that needs CAKE/SQM on
+the gateway), but it can tell you which client to stop.
+
 ## [1.2.1] - 2026-12-08
 
 ### Fixed — background service-start crash (P0, introduced by the 1.2.0 keep-alive work)
