@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.dnsguard"
         minSdk = 26
         targetSdk = 37
-        versionCode = 211
-        versionName = "1.2.1"
+        versionCode = 212
+        versionName = "1.2.2"
         androidResources.localeFilters += listOf("zh", "en")
     }
 
