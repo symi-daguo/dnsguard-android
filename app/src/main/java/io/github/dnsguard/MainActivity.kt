@@ -499,9 +499,17 @@ private fun Dashboard(state: UiState, vm: MainViewModel, wide: Boolean) {
         InfoCard("路由分布", "国内 ${c.cn}   国外 ${c.gfw}   默认 ${c.defaultRoute}   错误 ${c.errors}")
 
         if (state.clients.isNotEmpty()) {
+            // Ranked by DNS query volume. This is an activity signal, not a bandwidth meter:
+            // the DNS layer never sees the byte counts of video or download traffic.
+            val totalQ = state.clients.sumOf { it.queries }.coerceAtLeast(1L)
+            val rows = state.clients.take(6).map { c ->
+                val share = (c.queries * 100 / totalQ).toInt()
+                val pct = share.toString().padStart(3)
+                "$pct%  ${c.client.padEnd(15)} 查询 ${c.queries} 拦截 ${c.blocked}"
+            }.joinToString("\n")
             InfoCard(
-                "客户端排行",
-                state.clients.take(3).joinToString("\n") { "${it.client}  查询 ${it.queries} / 拦截 ${it.blocked}" },
+                "客户端排行（按 DNS 查询量；非带宽）",
+                rows + "\n\n某台设备查询量明显偏高时，通常意味着它在下载或刷视频，\n抢购/游戏卡顿可先停掉它。",
                 monospace = true,
             )
         }
