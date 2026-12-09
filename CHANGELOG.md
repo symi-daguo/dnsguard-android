@@ -4,6 +4,41 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.4] - 2026-12-09
+
+### Fixed — 1.2.1 reintroduced a crash, found on a real device
+`startForegroundService` + `startForeground(SPECIAL_USE)` on `DnsVpnService` threw:
+
+```
+java.lang.IllegalArgumentException: foregroundServiceType 0x40000000 is not a subset of
+foregroundServiceType attribute 0x00000000 in service element of manifest file
+```
+
+`EngineService` had `android:foregroundServiceType="specialUse"`; `DnsVpnService` did not.
+Changing the API call in 1.2.1 without adding the manifest attribute turned a
+background-start exception into a startup crash. Fixed in 1.2.3 (manifest attribute +
+`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`).
+
+### Fixed — two stale UI strings
+- Run mode read "VPN 模式 · **仅本机**" — wrong since 1.0.20, VPN mode serves the LAN.
+- The client ranking gave no explanation for why only one row ever appears in VPN mode.
+
+### Measured on a real device (Redmi 25053RT47C, Android 17 / SDK 37)
+| Metric | Before (audit) | 1.2.4 |
+|---|---|---|
+| Background CPU | **33-43% of one core** | **0.2%** |
+| Crashes | startService crash | **0** |
+| PSS | 73 MB (1.1.2) | 148 MB (94,933 rules) |
+| Disk writes | — | **0 bytes / 30 s** |
+| Foreground services | — | 3 (engine, tunnel, API) |
+
+Method: `/proc/<pid>/stat` utime+stime delta over 8 s, app in background.
+
+### Known limitation, now stated in the UI
+In VPN mode every query arrives from `127.0.0.1` because the tunnel forwards internally, so
+the client ranking shows exactly one row. Real per-device IPs require **全屋共享** (LAN mode,
+`0.0.0.0:5354`). The card now says so instead of silently looking broken.
+
 ## [1.2.2] - 2026-12-09
 
 ### Added — `/clients`: who is talking, ranked by DNS activity
