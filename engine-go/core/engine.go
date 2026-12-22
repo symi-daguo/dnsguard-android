@@ -294,7 +294,7 @@ func (e *Engine) ServeDNS(ctx context.Context, p *proxy.Proxy, dctx *proxy.DNSCo
 		client = dctx.Addr.Addr().String()
 	}
 
-	if e.matcher.Load().Match(domain) == filter.Block {
+	if e.matcher.Load().MatchType(domain, q.Qtype) == filter.Block {
 		dctx.Res = blockReply(dctx.Req, e.cfg.BlockMode)
 		e.collector.Record(stats.Entry{
 			Client:     client,
