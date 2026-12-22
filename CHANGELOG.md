@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.7] - 2026-12-22
+
+### Added — LAN access for the Agent API (`/api/lan`)
+Until now the Agent API bound `127.0.0.1` only, so an Agent on a laptop or another
+phone on the same Wi-Fi could not inspect or drive this device. That is now opt-in:
+
+- `GET /api/lan` — 当前状态（`lanAccess`, `bindHost`, `port`, `tokenRequired`）
+- `POST /api/lan {"enabled":true|false}` — 开关；**重启 App 生效**
+
+**Security unchanged**: LAN access does **not** weaken auth. Every route (including the new
+ones) still requires `X-DNSGuard-Token`, the 24-byte random token from the settings page.
+The bind host only changes from `127.0.0.1` to `0.0.0.0`; invalid or missing tokens keep
+getting `{"error":"invalid_token"}`.
+
+### Verified on Redmi 25053RT47C / Android 17
+| Check | Result |
+|---|---|
+| install 1.2.7 / PID / crashes / services | PID 31894, **0** crashes, 3 foreground |
+| `POST /rules/append` without token | `invalid_token` |
+| `POST /rules/append` with wrong token | `invalid_token` |
+| `POST /api/lan` without token | `invalid_token` |
+| persistence of appended rules | Appends go through `SettingsRepository` → DataStore (survives restart; also covered by `/backup` + `/restore`) |
+
 ## [1.2.6] - 2026-12-22
 
 ### Survey — today's GitHub landscape (2026-12-22)
