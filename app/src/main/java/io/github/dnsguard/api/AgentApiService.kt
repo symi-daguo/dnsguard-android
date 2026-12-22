@@ -19,6 +19,7 @@ import io.github.dnsguard.data.SettingsRepository
 import io.github.dnsguard.engine.EngineController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -428,6 +429,54 @@ class AgentApiService : Service() {
                     put("summary", summary)
                     put("applied", applied)
                     put("total", EngineController.ruleCount())
+                }.toString()
+            }
+
+            // End-to-end protection test. A running engine is not proof that lookups
+            // are actually filtered; this resolves real ad domains and one normal one
+            // through the live system DNS path and reports whether each behaved as
+            // expected. Same idea as StevenBlock's "Protection Test".
+            method == "GET" && path == "/selftest" -> {
+                val adHosts = listOf(
+                    "doubleclick.net",
+                    "google-analytics.com",
+                    "pagead2.googlesyndication.com",
+                )
+                val okHosts = listOf("www.baidu.com")
+                val (adRes, okRes) = withContext(Dispatchers.IO) {
+                    val ad = adHosts.map { h ->
+                        h to runCatching { java.net.InetAddress.getAllByName(h) }.isFailure
+                    }
+                    val ok = okHosts.map { h ->
+                        h to runCatching { java.net.InetAddress.getAllByName(h) }.isSuccess
+                    }
+                    ad to ok
+                }
+                val allAdBlocked = adRes.all { it.second }
+                val allOkResolved = okRes.all { it.second }
+                val running = EngineController.isRunning()
+                200 to buildJsonObject {
+                    put("adBlocked", buildJsonArray {
+                        adRes.forEach { (h, b) ->
+                            add(buildJsonObject { put("host", h); put("blocked", b) })
+                        }
+                    })
+                    put("normalResolved", buildJsonArray {
+                        okRes.forEach { (h, ok) ->
+                            add(buildJsonObject { put("host", h); put("ok", ok) })
+                        }
+                    })
+                    put("verdict", when {
+                        !running -> "engine_down"
+                        allAdBlocked && allOkResolved -> "pass"
+                        else -> "partial"
+                    })
+                    put("note", when {
+                        !running -> "引擎未运行，先启动引擎再测"
+                        allAdBlocked && allOkResolved ->
+                            "过滤生效：广告域名被拦、正常域名可解析"
+                        else -> "部分生效：检查规则是否加载、私人 DNS 是否关闭"
+                    })
                 }.toString()
             }
 
