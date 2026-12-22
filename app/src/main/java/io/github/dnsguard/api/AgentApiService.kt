@@ -84,12 +84,15 @@ class AgentApiService : Service() {
         val cfg = ApiConfig.load(this)
         if (!cfg.enabled) { stopSelf(); return }
         try {
+            // LAN access is opt-in. Even when enabled every request still needs the
+            // 24-byte random token, so a neighbour on the Wi-Fi cannot drive the device.
+            val host = if (cfg.lanAccess) "0.0.0.0" else "127.0.0.1"
             server = ServerSocket().apply {
                 reuseAddress = true
-                bind(InetSocketAddress("127.0.0.1", cfg.port), 16)
+                bind(InetSocketAddress(host, cfg.port), 16)
                 soTimeout = 1500
             }
-            Log.i(TAG, "agent api listening on 127.0.0.1:${cfg.port}")
+            Log.i(TAG, "agent api listening on $host:${cfg.port} (lanAccess=${cfg.lanAccess})")
             while (server?.isClosed == false) {
                 try {
                     val client = server!!.accept()
@@ -432,6 +435,34 @@ class AgentApiService : Service() {
                 }.toString()
             }
 
+            // LAN access for the Agent API itself (separate from DNS LanServe).
+            // Off by default; when on, binds 0.0.0.0 but every request still needs the token.
+            method == "POST" && path == "/api/lan" -> (Json.parseToJsonElement(body) as? JsonObject)?.let { o ->
+                val want = o["enabled"]?.jString()?.toBooleanStrictOrNull()
+                if (want == null) {
+                    400 to """{"error":"enabled must be true or false"}"""
+                } else {
+                    val cfg = ApiConfig.load(applicationContext).copy(lanAccess = want)
+                    ApiConfig.save(applicationContext, cfg)
+                    200 to buildJsonObject {
+                        put("ok", true)
+                        put("lanAccess", want)
+                        put("restartRequired", true)
+                        put("note", if (want) "重启 App 后生效；局域网内请求仍需带 X-DNSGuard-Token"
+                                else "重启 App 后恢复仅本机访问")
+                    }.toString()
+                }
+            } ?: (400 to """{"error":"expected_json_object"}""")
+
+            method == "GET" && path == "/api/lan" -> 200 to buildJsonObject {
+                val cfg = ApiConfig.load(applicationContext)
+                put("lanAccess", cfg.lanAccess)
+                put("bindHost", if (cfg.lanAccess) "0.0.0.0" else "127.0.0.1")
+                put("port", cfg.port)
+                put("tokenRequired", true)
+                put("note", "lanAccess 关闭时只有本机可访问；开启后局域网可访问但仍需 Token")
+            }.toString()
+
             // End-to-end protection test. A running engine is not proof that lookups
             // are actually filtered; this resolves real ad domains and one normal one
             // through the live system DNS path and reports whether each behaved as
@@ -712,7 +743,7 @@ class AgentApiService : Service() {
         super.onDestroy()
     }
 
-    data class ApiConfig(val enabled: Boolean, val port: Int, val token: String) {
+    data class ApiConfig(val enabled: Boolean, val port: Int, val token: String, val lanAccess: Boolean = false) {
         companion object {
             suspend fun load(ctx: Context): ApiConfig {
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -727,11 +758,14 @@ class AgentApiService : Service() {
                     enabled = prefs.getBoolean(KEY_ENABLED, true),
                     port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
                     token = token,
+                    // Off by default: loopback-only unless the user opts into LAN access.
+                    lanAccess = prefs.getBoolean(KEY_LAN_ACCESS, false),
                 )
             }
             fun save(ctx: Context, cfg: ApiConfig) {
                 ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putBoolean(KEY_ENABLED, cfg.enabled)
+                    .putBoolean(KEY_LAN_ACCESS, cfg.lanAccess)
                     .putInt(KEY_PORT, cfg.port)
                     .putString(KEY_TOKEN, cfg.token)
                     .apply()
@@ -842,6 +876,7 @@ class AgentApiService : Service() {
         const val DEFAULT_PORT = 18553
         private const val PREFS = "agent_api"
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_LAN_ACCESS = "lan_access"
         private const val KEY_PORT = "port"
         private const val KEY_TOKEN = "token"
         const val ACTION_START = "io.github.dnsguard.api.START"
