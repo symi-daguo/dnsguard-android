@@ -163,7 +163,7 @@ Answering a real question: which device is eating the link when a flash sale stu
 {
   "total": 12, "activeLast60s": 5, "totalQueries": 4820,
   "clients": [
-    {"ip":"192.168.2.54","queries":2130,"blocked":480,
+    {"ip":"192.168.1.50","queries":2130,"blocked":480,
      "sharePercent":44,"lastSeen":1764500000000,"idleSeconds":12,"active":true}
   ],
   "rankingBasis": "按 DNS 查询数降序；不等同于带宽占用"
