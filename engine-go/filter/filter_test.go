@@ -99,3 +99,43 @@ func TestReloadReplacesRules(t *testing.T) {
 		t.Error("new rule must apply")
 	}
 }
+
+func TestDnstypeModifier(t *testing.T) {
+	m := New()
+	n := m.Load("||ads.example.com^$dnstype=HTTPS")
+	if n != 1 {
+		t.Fatalf("want 1 rule, got %d", n)
+	}
+	// Only HTTPS (65) is blocked; A must pass.
+	if got := m.MatchType("ads.example.com", 65); got != Block {
+		t.Fatalf("HTTPS should be blocked, got %v", got)
+	}
+	if got := m.MatchType("ads.example.com", 1); got != None {
+		t.Fatalf("A should not match a dnstype=HTTPS rule, got %v", got)
+	}
+	if got := m.Match("ads.example.com"); got != None {
+		t.Fatalf("Match() without qtype must ignore typed rules, got %v", got)
+	}
+}
+
+func TestDenyallowModifier(t *testing.T) {
+	m := New()
+	n := m.Load("||example.com^$denyallow=cdn.example.com")
+	if n != 1 {
+		t.Fatalf("want 1 rule, got %d", n)
+	}
+	if got := m.Match("ads.example.com"); got != Block {
+		t.Fatalf("ads.example.com should block, got %v", got)
+	}
+	if got := m.Match("cdn.example.com"); got != Allow {
+		t.Fatalf("cdn.example.com is denyallow-exempt, got %v", got)
+	}
+}
+
+func TestUnsupportedModifierSkipsWholeRule(t *testing.T) {
+	m := New()
+	// $client is still unsupported: the rule must be skipped, not half-applied.
+	if n := m.Load("||ads.example.com^$client=192.168.1.9"); n != 0 {
+		t.Fatalf("rule with unsupported modifier must be skipped, got %d", n)
+	}
+}
