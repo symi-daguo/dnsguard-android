@@ -4,6 +4,58 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.6] - 2026-12-22
+
+### Survey — today's GitHub landscape (2026-12-22)
+Sorted by recency and stars, filtered to Android ad blocking:
+
+| Project | Stars | Stack | Approach |
+|---|---|---|---|
+| `Gathin23/cleanyourtv` | **65,947** | ADB scripts | no-root; ADB-debloat preinstalled apps + replace launcher (not DNS) |
+| `BareBrowser/bare-browser` | 1,339 | Chromium fork | privacy browser |
+| `Elaine-Lynn/GenTV` | 1,068 | Android | ad-free TV launcher (ADB) |
+| `mikropsoft/StevenBlock` | 338 | JS + Java WebUI | root hosts module, 7+14 lists, Block Recorder, **Protection Test**, schedules, undo |
+| `Ccmra404/AdBlock-Pro` | 66 | Go | root DNS core, `$denyallow`/`$dnstype`, TPROXY |
+| `codegeasse1/hikari-adblock` | 60 | Kotlin+Compose+Go TUN | no-root, same architecture as us |
+| `ash-iir/ihateads` | 14 | Rust | root DNS + HTTPS |
+
+Takeaways: the largest audience (65.9k) is *ADB-debloat*, not DNS. Our closest peers are
+60-66 stars — this niche is small but we are not behind on stack or features. Two things
+worth copying: **StevenBlock's Protection Test** and **AdBlock-Pro's rule modifiers** (the
+latter landed in 1.2.5).
+
+### Added — `GET /selftest` (end-to-end protection test)
+A running engine is not proof that filtering works. This resolves three real ad domains and
+one normal domain through the live system resolver and reports the outcome:
+
+```json
+{
+  "adBlocked": [{"host":"doubleclick.net","blocked":true}, ...],
+  "normalResolved": [{"host":"www.baidu.com","ok":true}],
+  "verdict": "pass | partial | engine_down",
+  "note": "过滤生效：广告域名被拦、正常域名可解析"
+}
+```
+
+### Compared — our position
+| | DNSGuard | StevenBlock | hikari | AdBlock-Pro |
+|---|---|---|---|---|
+| root | **no** | yes | no | yes |
+| whole-home sharing | **yes (private 5354)** | no | no | partial |
+| rules | 9.5 万 + daily refresh | 7+14 lists | filter sets | several |
+| self-test | **yes** | Protection Test | no | no |
+| Agent API | **20+ endpoints** | CLI only | no | no |
+| daily backup | **yes (3 kept)** | auto backup | no | no |
+| per-app block log | no (VPN hides UID) | **yes** | no | yes (TPROXY) |
+
+Known gaps we did not close: per-app attribution (VPN mode forwards internally, UID not
+visible — needs root TPROXY), wildcard rules, scheduled rule sets.
+
+### Verified on Redmi 25053RT47C / Android 17
+- installs over 1.2.5, Token unchanged (`R6YJ…`), 0 crashes, 3 foreground services
+- ad domains `doubleclick.net` / `google-analytics.com` / `pagead2.googlesyndication.com`
+  → unknown host; `www.baidu.com` resolves
+
 ## [1.2.5] - 2026-12-22
 
 Routine stack refresh plus two filter-language features learned from fresh projects on
