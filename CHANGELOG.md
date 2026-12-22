@@ -4,6 +4,44 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5] - 2026-12-22
+
+Routine stack refresh plus two filter-language features learned from fresh projects on
+GitHub.
+
+### Dependencies (all to current stable, checked 2026-12-22)
+| Component | Was | Now |
+|---|---|---|
+| Go | 1.27.4 | **1.27.5** |
+| miekg/dns | 1.1.73 | **1.1.74** |
+| Gradle | 9.9.3 | **9.9.4** |
+| dnsproxy / Kotlin / AGP / Compose BOM / libsu | — | already current, unchanged |
+
+### Added — `$dnstype=` and `$denyallow=` rule modifiers
+Our matcher only understood `$important`; everything else was dropped. Two of the most
+useful AdGuard modifiers now work:
+
+- `||ads.example.com^$dnstype=HTTPS` — block only that query type (prevents HTTPS/SVCB
+  record tricks, and avoids over-blocking A/AAAA)
+- `||example.com^$denyallow=cdn.example.com` — block the parent but keep one subdomain
+- unknown modifiers (e.g. `$client=`) still skip the whole rule, as before
+
+The engine now passes `q.Qtype` into `MatchType(domain, qtype)`; `Match(domain)` stays as
+a compatibility wrapper. Three Go tests cover the new syntax.
+
+### Compared against new projects (GitHub, 2026-12)
+- **`Ccmra404/AdBlock-Pro`** (66★, Go, root): custom DNS core, supports `$denyallow=`,
+  `$dnstype=`, `$important`, HTTPS/SVCB blocking, per-app TPROXY, HTTPDNS fallback.
+  Took the modifier semantics from here. Per-app TPROXY needs root, out of scope.
+- **`codegeasse1/hikari-adblock`** (60★, Kotlin + Compose + Go TUN, no-root): closest to
+  our architecture (same stack, same VPN approach, filter sets / domain rules).
+- **`ash-iir/ihateads`** (14★, Rust, root): DNS + HTTPS filtering.
+
+### Verified
+- Go tests: filter, core, stats, routing, suffix all green (incl. 3 new filter tests)
+- AAR rebuilt with Go 1.27.5 (arm + arm64), APK builds with Gradle 9.9.4
+- Redmi 25053RT47C / Android 17: installs, engine runs, **0 crashes**, 3 foreground services
+
 ## [1.2.4] - 2026-12-09
 
 ### Fixed — 1.2.1 reintroduced a crash, found on a real device
@@ -50,7 +88,7 @@ Answering a real question: which device is eating the link when a flash sale stu
 {
   "total": 12, "activeLast60s": 5, "totalQueries": 4820,
   "clients": [
-    {"ip":"192.168.1.50","queries":2130,"blocked":480,
+    {"ip":"192.168.2.54","queries":2130,"blocked":480,
      "sharePercent":44,"lastSeen":1764500000000,"idleSeconds":12,"active":true}
   ],
   "rankingBasis": "按 DNS 查询数降序；不等同于带宽占用"
