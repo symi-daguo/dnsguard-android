@@ -139,6 +139,26 @@ curl -s -H "X-DNSGuard-Token: $TOKEN" http://127.0.0.1:18553/clients
 
 **若满载时延迟仍然高**（空闲正常、一压就飙），那是 bufferbloat，需网关侧 CAKE/SQM，DNS 层无能为力。可用 waveform.com/tools/bufferbloat 验证。
 
+## 局域网 Agent 协作（/api/lan）
+
+默认 API 只绑 `127.0.0.1`，只有本机 App 能调。要让同一 Wi-Fi 下的电脑/手机 Agent 也能操控：
+
+```bash
+curl -s -X POST -H "X-DNSGuard-Token: $TOKEN" -H "Content-Type: application/json" \
+     -d '{"enabled":true}' http://<设备IP>:18553/api/lan
+# 返回 {"ok":true,"lanAccess":true,"restartRequired":true}
+
+curl -s -H "X-DNSGuard-Token: $TOKEN" http://<设备IP>:18553/api/lan   # 查状态
+```
+
+**必须重启 App 生效**。**安全**：开启后所有端点（含 `/rules/append`、`/backup`、
+`/api/lan`）依旧要求 `X-DNSGuard-Token`，无 Token 或错 Token 一律
+`{"error":"invalid_token"}`。**不要把 Token 写进脚本或仓库**，用环境变量传入。
+
+**新加拦截地址并持久化**：`POST /rules/append {"rules":"||ads.example.com^
+||x.com^"}`，
+写入 DataStore，重启 App 仍在；`/backup` 会把它一起导出，`/restore` 可还原。
+
 ## 备份与迁移（客户换机 / 重装前必做）
 
 ```bash
