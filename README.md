@@ -6,7 +6,7 @@
 - 过滤、分流、统计、备份为本项目自研；UI 为 Kotlin + Jetpack Compose（Material 3）。
 - **一台设备服务一个局域网**：电视不卡就装在电视上，卡就装在同一张网的手机上，全屋设备零安装。
 
-> **状态：v1.2.4。** 引擎、Agent API、备份恢复、全屋共享均已在真机（MiTV-AZFP0 / Android 9）验证。
+> **状态：v1.2.5。** 引擎、Agent API、备份恢复、全屋共享均已在真机（MiTV-AZFP0 / Android 9）验证。
 > 详细数据见 [docs/VERIFICATION.md](docs/VERIFICATION.md)，能力边界见下文，**请先读边界再评估**。
 
 ## 它能做什么，不能做什么
@@ -51,13 +51,13 @@ OpenWrt 上的 AdGuard Home 三路验证过同一结论，详见 [docs/DESIGN.md
 | 组件 | 版本 |
 |---|---|
 | JDK | 21（AGP 9 最低 17） |
-| Gradle | 9.9.3 |
+| Gradle | 9.9.4 |
 | Android Gradle Plugin | 9.5.3 |
 | Kotlin | 2.5.0（AGP 9 内置 Kotlin，未应用 `kotlin-android` 插件） |
 | Compose BOM | 2026.12.00 |
 | compileSdk / targetSdk | 37（minor 2）/ 37 |
 | minSdk | 26 |
-| Go | 1.27.4 |
+| Go | 1.27.5 |
 | Android NDK | 28.2.13676358 |
 | dnsproxy | **v0.87.1** |
 
