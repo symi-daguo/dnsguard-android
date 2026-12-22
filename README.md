@@ -6,7 +6,7 @@
 - 过滤、分流、统计、备份为本项目自研；UI 为 Kotlin + Jetpack Compose（Material 3）。
 - **一台设备服务一个局域网**：电视不卡就装在电视上，卡就装在同一张网的手机上，全屋设备零安装。
 
-> **状态：v1.2.6。** 引擎、Agent API、备份恢复、全屋共享均已在真机（MiTV-AZFP0 / Android 9）验证。
+> **状态：v1.2.7。** 引擎、Agent API、备份恢复、全屋共享均已在真机（MiTV-AZFP0 / Android 9）验证。
 > 详细数据见 [docs/VERIFICATION.md](docs/VERIFICATION.md)，能力边界见下文，**请先读边界再评估**。
 
 ## 它能做什么，不能做什么
@@ -131,7 +131,7 @@ Compose UI ──JNI──> Go 引擎 (libgojni.so)
 
 ## Agent API（让 AI 维护它自己）
 
-App 内置一个**只绑 127.0.0.1** 的 HTTP 接口，Token 在「设置」页生成，可随时更换。
+App 内置一个**默认只绑 127.0.0.1** 的 HTTP 接口（`/api/lan` 可开局域网，仍强制 Token），Token 在「设置」页生成，可随时更换。
 **1.0.12 起默认随 App 启动自动开启**，无需手动找开关。
 
 | 方法 | 路径 | 用途 |
@@ -140,6 +140,7 @@ App 内置一个**只绑 127.0.0.1** 的 HTTP 接口，Token 在「设置」页�
 | GET | `/diagnose` | 三步定位：引擎 / 隧道 / 私有 DNS |
 | GET | **`/report`** | 结构化报告：引擎状态、拦截分类、家庭收益、能力层级、边界说明 |
 | GET | **`/ad-candidates`** | 从日志筛出漏拦广告域名，带 `safeToBlock` 分类 |
+| GET/POST | **`/api/lan`** | Agent API 的局域网访问开关（默认仅本机；开启后仍需 Token） |
 | GET | **`/selftest`** | 端到端自检：查真实广告域名是否被拦、正常域名是否可解析 |
 | GET | **`/clients`** | 客户端排行：查询量、拦截量、占比、活跃状态（**DNS 活跃度，非带宽**） |
 | GET/POST | `/rules` · POST `/rules/append` | 读取 / 整体替换 / **追加**规则（不覆盖） |
